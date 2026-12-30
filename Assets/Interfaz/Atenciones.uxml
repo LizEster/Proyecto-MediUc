@@ -1,0 +1,28 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="MediUc.uss" />
+    <ui:VisualElement name="raiz" class="raiz">
+        <ui:VisualElement class="capa fondo" picking-mode="Ignore" style="background-image: url(&quot;Fondo Atenciones.png&quot;);" />
+        <ui:VisualElement class="pagina">
+            <ui:VisualElement class="cabecera">
+                <ui:VisualElement>
+                    <ui:Label class="cabecera-titulo" text="Atenciones" />
+                    <ui:Label class="cabecera-texto" text="Elige una categoría y descubre si es cirugía o procedimiento." />
+                </ui:VisualElement>
+                <ui:Button name="menu" class="boton" text="Menú principal" />
+            </ui:VisualElement>
+            <ui:VisualElement name="categorias" class="categorias" />
+            <ui:VisualElement class="cuerpo">
+                <ui:VisualElement name="lista" class="lista" />
+                <ui:VisualElement name="detalle" class="panel detalle">
+                    <ui:VisualElement class="detalle-cabecera">
+                        <ui:Label name="detalle-etiqueta" class="etiqueta" />
+                        <IconoCategoria name="detalle-icono" class="detalle-icono" />
+                    </ui:VisualElement>
+                    <ui:Label name="detalle-nombre" class="detalle-nombre" />
+                    <ui:ScrollView name="detalle-textos" class="detalle-textos" horizontal-scroller-visibility="Hidden" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="cortina" class="capa cortina" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

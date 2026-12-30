@@ -1,0 +1,78 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="Cirugia.uss" />
+    <ui:VisualElement name="raiz" class="raiz" picking-mode="Ignore">
+        <ui:VisualElement name="hud" class="capa oculto" picking-mode="Ignore">
+            <ui:VisualElement name="tarjeta" class="panel tarjeta" picking-mode="Ignore">
+                <ui:VisualElement class="fila">
+                    <ui:Label name="paso" class="paso" text="Paso 1 de 8" />
+                    <ui:Label name="paciente" class="tenue" />
+                </ui:VisualElement>
+                <ui:Label name="titulo" class="titulo-paso" />
+                <ui:Label name="instruccion" class="instruccion" />
+                <ui:VisualElement class="barra"><ui:VisualElement name="avance" class="barra-relleno" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="monitor" class="panel monitor" picking-mode="Ignore">
+                <ui:VisualElement class="fila entre"><ui:Label class="tenue" text="Pulso" /><ui:Label name="pulso" class="pulso" text="72" /></ui:VisualElement>
+                <ui:VisualElement class="fila entre"><ui:Label class="tenue" text="Comodidad" /><ui:Label name="comodidad" class="dato" /></ui:VisualElement>
+                <ui:VisualElement class="fila entre"><ui:Label class="tenue" text="Precisión" /><ui:Label name="precision" class="dato" /></ui:VisualElement>
+                <ui:VisualElement class="fila entre"><ui:Label class="tenue" text="Tiempo" /><ui:Label name="tiempo" class="dato" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="camara" class="panel camara" picking-mode="Ignore">
+                <ui:VisualElement name="camara-gesto" class="camara-gesto" picking-mode="Ignore" />
+                <ui:Label name="camara-texto" class="camara-texto" picking-mode="Ignore" />
+                <ui:Button name="centrar" class="centrar oculto" text="Centrar vista" focusable="false" />
+            </ui:VisualElement>
+            <ui:VisualElement name="agua" class="agua oculto" picking-mode="Ignore">
+                <ui:Label name="agua-texto" class="agua-texto" picking-mode="Ignore" />
+            </ui:VisualElement>
+            <ui:Label name="aviso" class="aviso" picking-mode="Ignore" />
+            <ui:VisualElement name="medidor" class="medidor" picking-mode="Ignore">
+                <ui:Label name="medidor-nombre" class="medidor-nombre" />
+                <ui:VisualElement class="medidor-pista">
+                    <ui:VisualElement name="medidor-zona" class="medidor-zona" />
+                    <ui:VisualElement name="medidor-aguja" class="medidor-aguja" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="bandeja" class="bandeja" />
+            <ui:VisualElement name="gestos" class="capa" picking-mode="Ignore" />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="menu" class="capa oculto" picking-mode="Ignore">
+            <ui:VisualElement class="encabezado" picking-mode="Ignore">
+                <ui:Label class="titulo" text="Terceros molares" />
+                <ui:Label class="subtitulo" text="Elige un paciente, revisa su radiografía y decide si lo operas en el CESFAM." />
+            </ui:VisualElement>
+            <ui:Button name="volver" class="boton volver" text="Volver a Atenciones" />
+            <ui:VisualElement name="pacientes" class="pacientes" picking-mode="Ignore" />
+            <ui:Label class="pie" text="Simulación educativa simplificada. No reemplaza la formación clínica." />
+        </ui:VisualElement>
+
+        <ui:VisualElement name="radiografia" class="capa centro velo oculto">
+            <ui:VisualElement class="panel ficha">
+                <ui:VisualElement name="placa" class="placa" />
+                <ui:VisualElement class="ficha-texto">
+                    <ui:Label name="ficha-nombre" class="titulo-paso" />
+                    <ui:Label name="ficha-motivo" class="instruccion" />
+                    <ui:Label name="ficha-hallazgo" class="instruccion hallazgo" />
+                    <ui:Label name="ficha-respuesta" class="instruccion respuesta" />
+                    <ui:VisualElement style="flex-grow: 1;" />
+                    <ui:Button name="operar" class="boton principal" text="Operar en el CESFAM" />
+                    <ui:Button name="derivar" class="boton" text="Derivar a Cirugía Maxilofacial" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="resultado" class="capa centro velo oculto">
+            <ui:VisualElement class="panel cierre">
+                <ui:VisualElement name="estrellas" class="fila estrellas" />
+                <ui:Label name="cierre-titulo" class="titulo-paso" />
+                <ui:Label name="cierre-datos" class="cierre-datos" />
+                <ui:Label name="cierre-texto" class="instruccion" />
+                <ui:VisualElement class="fila botones">
+                    <ui:Button name="repetir" class="boton" text="Repetir" />
+                    <ui:Button name="otro" class="boton principal" text="Elegir otro paciente" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

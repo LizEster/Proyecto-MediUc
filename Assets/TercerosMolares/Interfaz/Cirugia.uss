@@ -1,0 +1,94 @@
+/* Colores y tamaños de la interfaz. Las medidas son sobre una pantalla de 1920 x 1080. */
+.raiz { flex-grow: 1; color: rgb(236, 244, 246); font-size: 26px; }
+.capa { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+.oculto { display: none; }
+.centro { align-items: center; justify-content: center; }
+.velo { background-color: rgba(6, 18, 24, 0.55); }
+.fila { flex-direction: row; align-items: center; }
+.entre { justify-content: space-between; }
+.tenue { color: rgb(158, 184, 193); font-size: 22px; }
+
+.panel { background-color: rgba(13, 36, 46, 0.90); border-radius: 14px; }
+.tarjeta { position: absolute; left: 36px; top: 36px; width: 520px; padding: 26px 30px 30px 30px; }
+.paso { font-size: 22px; -unity-font-style: bold; color: rgb(120, 222, 206); margin-right: 18px; }
+.titulo-paso { font-size: 38px; -unity-font-style: bold; white-space: normal; margin-top: 6px; }
+.instruccion { font-size: 26px; white-space: normal; margin-top: 10px; color: rgb(214, 228, 233); }
+.barra { height: 8px; margin-top: 22px; border-radius: 4px; background-color: rgba(255, 255, 255, 0.14); overflow: hidden; }
+.barra-relleno { height: 100%; width: 0; background-color: rgb(120, 222, 206); }
+
+.monitor { position: absolute; right: 36px; top: 36px; width: 290px; padding: 18px 26px; }
+.pulso { font-size: 50px; -unity-font-style: bold; color: rgb(120, 222, 206); }
+.dato { font-size: 26px; -unity-font-style: bold; }
+.alerta { color: rgb(255, 138, 128); }
+
+.camara { position: absolute; right: 36px; top: 312px; width: 290px; padding: 14px 20px 18px 20px; align-items: center; }
+.camara-gesto { width: 130px; height: 84px; }
+.camara-texto { font-size: 21px; white-space: normal; -unity-text-align: upper-center; color: rgb(190, 209, 216); margin-top: 4px; }
+.centrar { font-size: 23px; -unity-font-style: bold; margin: 12px 0 0 0; padding: 12px 20px; border-width: 0; border-radius: 10px; background-color: rgb(38, 80, 96); color: white; }
+.centrar:hover { background-color: rgb(52, 104, 123); }
+
+/* Riego: tecla en el computador, botón redondo para el pulgar en el celular */
+.agua { position: absolute; left: 480px; bottom: 204px; width: 160px; height: 58px; border-radius: 10px; border-width: 3px; border-bottom-width: 9px;
+    border-color: rgb(140, 170, 182); background-color: rgb(226, 238, 242); align-items: center; justify-content: center; }
+.agua-texto { font-size: 24px; -unity-font-style: bold; color: rgb(13, 36, 46); }
+.agua-dedo { left: 70px; bottom: 236px; width: 190px; height: 190px; border-radius: 95px; border-width: 5px; background-color: rgb(29, 104, 140); }
+.agua-dedo .agua-texto { font-size: 34px; color: white; }
+.agua-pide { background-color: rgb(255, 196, 120); border-color: rgb(255, 230, 190); }
+.agua-pide .agua-texto { color: rgb(40, 24, 6); }
+.agua-activa { background-color: rgb(120, 222, 206); border-color: white; }
+.agua-activa .agua-texto { color: rgb(6, 30, 34); }
+
+.aviso { position: absolute; top: 40px; left: 610px; right: 380px; -unity-text-align: upper-center; white-space: normal;
+    font-size: 30px; -unity-font-style: bold; opacity: 0; transition: opacity 0.25s;
+    background-color: rgba(13, 36, 46, 0.90); padding: 16px 24px; border-radius: 14px; }
+.aviso-visible { opacity: 1; }
+.aviso-malo { background-color: rgba(140, 34, 42, 0.95); }
+
+.medidor { position: absolute; bottom: 214px; left: 660px; right: 660px; display: none; }
+.medidor-visible { display: flex; }
+.medidor-nombre { -unity-text-align: middle-center; font-size: 24px; -unity-font-style: bold; margin-bottom: 8px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); }
+.medidor-pista { height: 22px; border-radius: 11px; background-color: rgba(8, 24, 31, 0.92); }
+.medidor-zona { position: absolute; top: 0; bottom: 0; background-color: rgb(47, 158, 134); border-radius: 11px; }
+.medidor-aguja { position: absolute; top: -7px; bottom: -7px; width: 8px; margin-left: -4px; border-radius: 4px; background-color: white; }
+
+.bandeja { position: absolute; left: 0; right: 0; bottom: 30px; flex-direction: row; justify-content: center; }
+.herramienta { width: 158px; height: 158px; margin: 0 6px; padding: 8px; border-width: 3px; border-color: rgba(255, 255, 255, 0);
+    border-radius: 14px; background-color: rgba(13, 36, 46, 0.88); align-items: center; justify-content: flex-end; transition: background-color 0.15s; }
+.herramienta:hover { background-color: rgb(31, 74, 90); }
+.herramienta:focus { border-color: rgba(255, 255, 255, 0.45); }
+.herramienta-activa { border-color: rgb(120, 222, 206); background-color: rgb(24, 66, 80); }
+.herramienta-icono { width: 100px; height: 88px; -unity-background-scale-mode: scale-to-fit; }
+.herramienta-nombre { font-size: 20px; -unity-text-align: middle-center; color: rgb(236, 244, 246); }
+.herramienta-numero { position: absolute; left: 10px; top: 6px; font-size: 18px; color: rgb(158, 184, 193); }
+
+.encabezado { position: absolute; left: 80px; top: 64px; width: 500px; }
+.titulo { font-size: 84px; -unity-font-style: bold; white-space: normal; text-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); }
+.subtitulo { font-size: 32px; white-space: normal; margin-top: 12px; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7); }
+.pacientes { position: absolute; left: 80px; right: 80px; bottom: 88px; flex-direction: row; justify-content: space-between; }
+.paciente { width: 560px; padding: 24px 28px; border-width: 3px; border-color: rgba(255, 255, 255, 0); border-radius: 14px;
+    background-color: rgba(13, 36, 46, 0.92); align-items: stretch; transition: background-color 0.15s; }
+.paciente:hover { background-color: rgb(24, 66, 80); }
+.paciente:focus { border-color: rgb(120, 222, 206); }
+.paciente-nombre { font-size: 36px; -unity-font-style: bold; color: rgb(236, 244, 246); -unity-text-align: upper-left; }
+.paciente-motivo { font-size: 25px; white-space: normal; color: rgb(190, 209, 216); margin-top: 8px; -unity-text-align: upper-left; }
+.paciente-logro { font-size: 22px; -unity-font-style: bold; color: rgb(120, 222, 206); margin-top: 12px; -unity-text-align: upper-left; }
+.volver { position: absolute; right: 80px; top: 64px; margin: 0; }
+.pie { position: absolute; left: 80px; bottom: 34px; font-size: 22px; color: rgb(214, 228, 233); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); }
+
+.ficha { flex-direction: row; width: 1560px; height: 760px; padding: 34px; }
+.placa { width: 880px; height: 692px; border-radius: 8px; background-color: black; -unity-background-scale-mode: scale-to-fit; }
+.ficha-texto { flex-grow: 1; flex-basis: 0; margin-left: 40px; }
+.hallazgo { margin-top: 22px; }
+.respuesta { -unity-font-style: bold; color: rgb(255, 196, 120); margin-top: 22px; }
+.boton { font-size: 28px; -unity-font-style: bold; padding: 20px 24px; margin: 8px 0; border-width: 3px; border-color: rgba(255, 255, 255, 0);
+    border-radius: 12px; background-color: rgb(38, 80, 96); color: white; transition: background-color 0.15s; }
+.boton:hover { background-color: rgb(52, 104, 123); }
+.boton:focus { border-color: white; }
+.principal { background-color: rgb(27, 125, 111); }
+.principal:hover { background-color: rgb(35, 148, 131); }
+
+.cierre { width: 980px; padding: 44px 56px; }
+.estrellas { margin-bottom: 14px; }
+.cierre-datos { font-size: 28px; -unity-font-style: bold; color: rgb(120, 222, 206); margin-top: 12px; white-space: normal; }
+.botones { margin-top: 30px; }
+.botones .boton { flex-grow: 1; flex-basis: 0; margin: 0 8px; }

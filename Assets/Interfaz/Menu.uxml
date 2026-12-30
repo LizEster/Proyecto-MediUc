@@ -1,0 +1,31 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="MediUc.uss" />
+    <ui:VisualElement name="raiz" class="raiz" picking-mode="Ignore">
+        <ui:VisualElement class="portada" picking-mode="Ignore">
+            <ui:Label name="nombre" class="nombre" text="MediUc" />
+            <LineaPulso class="pulso-menu" />
+            <ui:Label name="frase" class="frase" text="Aprende cirugía menor y procedimientos con tus propias manos." />
+            <ui:VisualElement class="opciones" picking-mode="Ignore">
+                <ui:Button name="jugar" class="boton principal" text="Jugar" />
+                <ui:Button name="molares" class="boton" text="Cirugía 3D: terceros molares" />
+                <ui:Button name="como" class="boton" text="Cómo jugar" />
+                <ui:Button name="salir" class="boton" text="Salir" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Label class="pie" text="Simulación educativa simplificada. No reemplaza la formación clínica." />
+
+        <ui:VisualElement name="ayuda" class="capa velo oculto">
+            <ui:VisualElement class="panel ayuda">
+                <ui:Label class="ayuda-titulo" text="Cómo jugar" />
+                <ui:Label class="paso-nombre" text="1. Elige una atención" />
+                <ui:Label class="paso-texto" text="Están ordenadas en cuatro categorías. Cada una dice si es cirugía o procedimiento, en qué consiste y ejemplos." />
+                <ui:Label class="paso-nombre" text="2. Entra a operar" />
+                <ui:Label class="paso-texto" text="Las que dicen «Jugar en 3D» abren una cirugía. Revisa la radiografía y decide si operas o derivas." />
+                <ui:Label class="paso-nombre" text="3. Usa el instrumento correcto" />
+                <ui:Label class="paso-texto" text="Elígelo en la bandeja y sigue las instrucciones con el mouse. Con la barra espaciadora riegas mientras usas la pieza de mano." />
+                <ui:Button name="cerrar" class="boton principal" text="Entendido" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="cortina" class="capa cortina" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>
