@@ -38,6 +38,12 @@
 .agua-activa { background-color: rgb(120, 222, 206); border-color: white; }
 .agua-activa .agua-texto { color: rgb(6, 30, 34); }
 
+/* Lavar la sangre que tapa la vista */
+.limpiar { position: absolute; left: 36px; top: 440px; min-width: 260px; height: 92px; margin: 0; padding: 0 28px; font-size: 28px; -unity-font-style: bold;
+    border-width: 3px; border-color: rgba(255, 255, 255, 0); border-radius: 14px; background-color: rgb(29, 104, 140); color: white; }
+.limpiar:hover { background-color: rgb(38, 126, 168); }
+.limpiar-activo { background-color: rgb(24, 66, 80); border-color: rgb(120, 222, 206); }
+
 .aviso { position: absolute; top: 40px; left: 610px; right: 380px; -unity-text-align: upper-center; white-space: normal;
     font-size: 30px; -unity-font-style: bold; opacity: 0; transition: opacity 0.25s;
     background-color: rgba(13, 36, 46, 0.90); padding: 16px 24px; border-radius: 14px; }
@@ -52,7 +58,7 @@
 .medidor-aguja { position: absolute; top: -7px; bottom: -7px; width: 8px; margin-left: -4px; border-radius: 4px; background-color: white; }
 
 .bandeja { position: absolute; left: 0; right: 0; bottom: 30px; flex-direction: row; justify-content: center; }
-.herramienta { width: 158px; height: 158px; margin: 0 6px; padding: 8px; border-width: 3px; border-color: rgba(255, 255, 255, 0);
+.herramienta { width: 158px; height: 158px; margin: 0 5px; padding: 8px; border-width: 3px; border-color: rgba(255, 255, 255, 0);
     border-radius: 14px; background-color: rgba(13, 36, 46, 0.88); align-items: center; justify-content: flex-end; transition: background-color 0.15s; }
 .herramienta:hover { background-color: rgb(31, 74, 90); }
 .herramienta:focus { border-color: rgba(255, 255, 255, 0.45); }
@@ -92,3 +98,20 @@
 .cierre-datos { font-size: 28px; -unity-font-style: bold; color: rgb(120, 222, 206); margin-top: 12px; white-space: normal; }
 .botones { margin-top: 30px; }
 .botones .boton { flex-grow: 1; flex-basis: 0; margin: 0 8px; }
+
+
+/* Indicaciones para el paciente */
+.indicaciones { width: 1400px; padding: 28px 52px; }
+.indicaciones-lista { margin: 12px 0 4px 0; }
+.indicacion { flex-direction: row; align-items: center; min-height: 74px; margin: 4px 0; padding: 7px 22px; border-width: 3px; border-color: rgba(255, 255, 255, 0);
+    border-radius: 12px; background-color: rgb(20, 50, 62); transition: background-color 0.15s; }
+.indicacion:hover { background-color: rgb(31, 74, 90); }
+.casilla { width: 36px; height: 36px; flex-shrink: 0; margin-right: 22px; border-width: 4px; border-color: rgb(158, 184, 193); border-radius: 8px; }
+.indicacion-marcada { background-color: rgb(24, 66, 80); }
+.indicacion-marcada .casilla { background-color: rgb(120, 222, 206); border-color: rgb(120, 222, 206); }
+.indicacion-textos { flex-grow: 1; flex-basis: 0; }
+.indicacion-texto { font-size: 27px; white-space: normal; -unity-text-align: upper-left; color: rgb(236, 244, 246); }
+.indicacion-porque { font-size: 22px; white-space: normal; -unity-text-align: upper-left; color: rgb(190, 209, 216); margin-top: 3px; }
+.indicacion-bien { border-color: rgb(120, 222, 206); }
+.indicacion-mal { border-color: rgb(255, 196, 120); }
+.indicacion-mal .indicacion-porque { color: rgb(255, 196, 120); }

@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 
 /// <summary>Orden de los instrumentos en la bandeja.</summary>
-public enum Instrumento { Jeringa, Bisturi, Periostotomo, Fresa, Elevador, Forceps, Suero, Portaagujas, Gasa }
+public enum Instrumento { Jeringa, Bisturi, Periostotomo, Fresa, Elevador, Forceps, Suero, Portaagujas, Gasa, Esponja }
 
 [Serializable]
 public class Herramienta

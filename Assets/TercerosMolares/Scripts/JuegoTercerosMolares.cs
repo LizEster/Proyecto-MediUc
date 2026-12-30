@@ -26,7 +26,7 @@ public class JuegoTercerosMolares : MonoBehaviour
     public GameObject campoCercano;
     public Transform vistaMenu, vistaAnestesia, vistaCirugia;
     public ParticleSystem agua, polvo;
-    public Transform gasaColocada;
+    public Transform gasaColocada, esponjaColocada;
 
     [Header("Materiales de las guías")]
     public Material materialGuia;
@@ -62,9 +62,11 @@ public class JuegoTercerosMolares : MonoBehaviour
     float zoomSuave = 1;
     Vector3 focoSuave, brazoSuave;
 
-    bool Presiona => puntero.Presiona;
-    bool Clic => puntero.Clic;
-    bool Riega => puntero.Agua;
+    // mientras se limpia, el paso de la cirugía queda en pausa
+    bool Presiona => puntero.Presiona && !enPausa;
+    bool Clic => puntero.Clic && !enPausa;
+    bool Suelta => puntero.Suelta && !enPausa;
+    bool Riega => puntero.Agua && !enPausa;
     float EscalaPantalla => Screen.height / 1080f;
     float Margen => puntero.Tactil ? 1.5f : 1; // un dedo es menos preciso que el mouse
 
@@ -74,8 +76,13 @@ public class JuegoTercerosMolares : MonoBehaviour
     bool ZonaLibre(Vector2 p)
     {
         if (!operando) return false;
-        if (elegida < 0) return true;
+        if (elegida < 0 && !limpiando && gestoActual == Gesto.Ninguno) return true;
         if (puntero.Tactil) p += Vector2.up * puntero.Levante * EscalaPantalla;
+        if (limpiando)
+        {
+            foreach (var q in PuntosSangre()) if ((q - p).magnitude / EscalaPantalla < 260) return false;
+            return true;
+        }
         return (EnPantalla(objetivo) - p).magnitude / EscalaPantalla > radioObjetivo / zoomSuave;
     }
 
@@ -84,13 +91,13 @@ public class JuegoTercerosMolares : MonoBehaviour
     {
         gestoActual = gesto;
         puntosGesto = puntos;
-        puntero.Levante = levante;
+        levantePaso = levante;
         radioObjetivo = radio;
         quieto = 0;
         esperaGesto = 0.3f;
         pasoNuevo = true;
     }
-    void DejarDeEnsenar() { gestoActual = Gesto.Ninguno; puntero.Levante = 0; radioObjetivo = 300; pideAgua = usaAgua = false; }
+    void DejarDeEnsenar() { gestoActual = Gesto.Ninguno; levantePaso = 0; radioObjetivo = 300; pideAgua = usaAgua = false; }
 
     Gesto gestoActual;
     System.Func<Vector2[]> puntosGesto;
@@ -113,6 +120,12 @@ public class JuegoTercerosMolares : MonoBehaviour
         if (dedosAntes != puntero.Tactil) interfaz.ConDedos(dedosAntes = puntero.Tactil);
         interfaz.Agua(operando && usaAgua, pideAgua, Riega);
         quieto += Time.deltaTime;
+        if (limpiando)
+        {
+            if (quieto > 0.5f) interfaz.Guiar(true, Gesto.Recorrer, PuntosSangre(), puntero.Tactil ? puntero.Levante * EscalaPantalla : 0);
+            else interfaz.Guiar(false, Gesto.Ninguno, null, 0);
+            return;
+        }
         if (operando && sugerido >= 0)
         {
             if (quieto > 4) { interfaz.GuiarInstrumento(sugerido); return; }
@@ -134,13 +147,15 @@ public class JuegoTercerosMolares : MonoBehaviour
             foreach (var t in new[] { c.diente, c.mitadDistal, c.mitadMesial })
                 if (t != null) reposo[t] = new Pose(t.position, t.rotation);
         fondoGeneral = camara.backgroundColor;
-        interfaz.AlElegirHerramienta = Elegir;
+        interfaz.AlElegirHerramienta = Pedir;
+        interfaz.AlLimpiar = AlternarLimpieza;
         interfaz.AlCentrar = CentrarVista;
         puntero.SobreBoton = interfaz.SobreBoton;
         puntero.SobreAgua = interfaz.SobreAgua;
         puntero.ZonaLibre = ZonaLibre;
         if (Application.isMobilePlatform) Screen.orientation = ScreenOrientation.LandscapeLeft;
         PrepararAguja();
+        CrearCharco();
         vista = vistaMenu;
         focoSuave = vista.GetChild(0).position; brazoSuave = vista.position - focoSuave;
         StartCoroutine(Juego());
@@ -196,12 +211,18 @@ public class JuegoTercerosMolares : MonoBehaviour
                 if (t == null) continue;
                 t.SetPositionAndRotation(reposo[t].position, reposo[t].rotation);
                 t.gameObject.SetActive(t == c.diente);
+                Manchar(t, 0);
             }
         }
         foreach (var t in trazos) t.Borrar();
         trazos.Clear();
         sangre.Clear(); sangreMeta.Clear();
+        charcoMeta = charcoNivel = 0;
+        limpiando = enPausa = lavandoAlveolo = false;
+        coagulo = Vector3.one * 999;
         gasaColocada.gameObject.SetActive(false);
+        gasaColocada.localScale = Vector3.one;
+        esponjaColocada.gameObject.SetActive(false);
         Elegir(-1);
         operando = false;
         sonidos.Monitor = false;
@@ -231,7 +252,7 @@ public class JuegoTercerosMolares : MonoBehaviour
     // ---------- Cirugía ----------
     IEnumerator Cirugia()
     {
-        totalPasos = caso.compleja ? 9 : 6;
+        totalPasos = caso.compleja ? 10 : 6;
         numeroPaso = 0;
         operando = true;
         sonidos.Monitor = true;
@@ -248,6 +269,7 @@ public class JuegoTercerosMolares : MonoBehaviour
             yield return Odontoseccion();
             yield return Extraccion("Luxación y extracción", true);
             yield return Lavado();
+            yield return Esponja();
             yield return Sutura();
         }
         else
@@ -262,6 +284,30 @@ public class JuegoTercerosMolares : MonoBehaviour
         sonidos.Monitor = false;
         Elegir(-1);
         yield return new WaitForSeconds(0.8f);
+        yield return Indicaciones();
+    }
+
+    /// <summary>La persona elige qué indicarle al paciente para que no pierda el coágulo.</summary>
+    IEnumerator Indicaciones()
+    {
+        interfaz.MostrarIndicaciones(caso);
+        bool primera = true, listo = false;
+        while (!listo)
+        {
+            int? errores = null;
+            interfaz.AlIndicar = e => errores = e;
+            while (errores == null) yield return null;
+            listo = errores == 0;
+            if (listo) { sonidos.Bien(); continue; }
+            sonidos.Mal();
+            // solo cuenta el primer intento: después se corrige aprendiendo
+            if (primera) precision = Mathf.Max(0, precision - 3 * errores.Value);
+            primera = false;
+        }
+        yield return new WaitForSeconds(0.4f);
+        bool sigue = false;
+        interfaz.AlIndicar = _ => sigue = true;
+        while (!sigue) yield return null;
     }
 
     /// <summary>Anuncia el paso y espera a que se tome el instrumento correcto.</summary>
@@ -299,10 +345,105 @@ public class JuegoTercerosMolares : MonoBehaviour
     void Elegir(int i)
     {
         elegida = i;
-        for (int k = 0; k < herramientas.Length; k++) herramientas[k].modelo.gameObject.SetActive(k == i);
-        interfaz.MarcarHerramienta(i);
+        MostrarEnMano();
         puntaFija = false;
         if (i >= 0) puntaSuave = punta + camara.transform.right * 3 - camara.transform.up * 2;
+    }
+
+    /// <summary>Lo que se ve en la mano: al limpiar, la jeringa con suero reemplaza un momento al instrumento.</summary>
+    int EnMano => limpiando ? (int)Instrumento.Suero : elegida;
+    void MostrarEnMano()
+    {
+        for (int k = 0; k < herramientas.Length; k++) herramientas[k].modelo.gameObject.SetActive(k == EnMano);
+        interfaz.MarcarHerramienta(EnMano);
+    }
+
+    /// <summary>La persona toma un instrumento de la bandeja.</summary>
+    void Pedir(int i)
+    {
+        bool suero = i == (int)Instrumento.Suero;
+        if (suero && (limpiando || PuedeLimpiar)) { AlternarLimpieza(); return; }
+        if (limpiando) AlternarLimpieza();
+        Elegir(i);
+    }
+
+    // ----- Limpiar la sangre en cualquier momento
+    bool limpiando, enPausa, lavandoAlveolo;
+    float levantePaso, sucioInicial;
+    Vector3 coagulo; // el coágulo protege el alvéolo: no se lava
+
+    bool SeLava(int i) => sangreMeta[i] > 0.02f && ((Vector3)sangre[i] - coagulo).sqrMagnitude > 0.05f;
+    bool ALaVista(Vector3 mundo)
+    {
+        var p = camara.WorldToViewportPoint(mundo);
+        return p.z > 0 && p.x > 0.02f && p.x < 0.98f && p.y > 0.02f && p.y < 0.98f;
+    }
+    float Suciedad()
+    {
+        float s = charcoMeta * 0.5f;
+        for (int i = 0; i < sangre.Count; i++) if (SeLava(i) && ALaVista(sangre[i])) s += sangreMeta[i];
+        return s;
+    }
+    bool PuedeLimpiar => operando && !lavandoAlveolo && Suciedad() > 0.15f;
+
+    void AlternarLimpieza()
+    {
+        if (!limpiando && !PuedeLimpiar) return;
+        limpiando = !limpiando;
+        if (limpiando)
+        {
+            enPausa = true;
+            sucioInicial = Suciedad();
+            interfaz.Aviso("Pasa el suero sobre la sangre", false);
+            puntaSuave = punta + camara.transform.right * 3 - camara.transform.up * 2;
+        }
+        else
+        {
+            sonidos.Irrigando = false;
+            Emitir(agua, false);
+            esperaGesto = 0.3f;
+        }
+        quieto = 0;
+        MostrarEnMano();
+    }
+
+    void Limpiar()
+    {
+        interfaz.Limpiar(limpiando || PuedeLimpiar, limpiando);
+        // al terminar, el instrumento no actúa hasta soltar el clic o el dedo
+        if (!limpiando) { if (enPausa && !puntero.Ocupado && !puntero.Suelta) enPausa = false; return; }
+        if (!operando) { AlternarLimpieza(); return; }
+        bool lava = puntero.Presiona;
+        sonidos.Irrigando = lava;
+        Emitir(agua, lava);
+        if (lava)
+        {
+            quieto = 0;
+            LavarCerca(puntero.Posicion, 150 * Margen, 0.5f);
+            if (charcoMeta > 0 && DistanciaCursor(caso.alveolo) < 170 * Margen) charcoMeta = Mathf.Max(0, charcoMeta - Time.deltaTime * 0.9f);
+        }
+        if (Suciedad() > sucioInicial * 0.15f) return;
+        for (int i = 0; i < sangre.Count; i++) if (SeLava(i) && ALaVista(sangre[i])) sangreMeta[i] = 0;
+        charcoMeta = 0;
+        AlternarLimpieza();
+        Logro("Campo limpio");
+    }
+
+    void LavarCerca(Vector2 pantalla, float radio, float ritmo)
+    {
+        for (int i = 0; i < sangre.Count; i++)
+            if (SeLava(i) && (EnPantalla(sangre[i]) - pantalla).magnitude / EscalaPantalla < radio)
+                sangreMeta[i] = Mathf.Max(0, sangreMeta[i] - Time.deltaTime * ritmo);
+    }
+
+    Vector2[] PuntosSangre()
+    {
+        var v = new List<Vector2>();
+        for (int i = 0; i < sangre.Count; i++) if (SeLava(i) && ALaVista(sangre[i])) v.Add(EnPantalla(sangre[i]));
+        if (v.Count == 0 || charcoMeta > 0.1f) v.Add(EnPantalla(caso.alveolo));
+        v.Sort((a, b) => a.x.CompareTo(b.x));
+        while (v.Count > 6) for (int i = v.Count - 2; i > 0 && v.Count > 6; i -= 2) v.RemoveAt(i);
+        return v.ToArray();
     }
 
     void Logro(string texto) { sonidos.Bien(); interfaz.Aviso(texto, false); }
@@ -456,6 +597,7 @@ public class JuegoTercerosMolares : MonoBehaviour
         sonidos.Irrigando = Riega;
         Emitir(agua, Riega);
         Emitir(polvo, toca);
+        if (Riega) LavarCerca(EnPantalla(puntaSuave), 110, 0.10f); // el agua de la fresa también despeja
         interfaz.Medidor(Riega ? "Temperatura (irrigando)" : "Temperatura: riega con la barra espaciadora", calor, 0, 0.65f);
         if (calor > 0.92f) Fallo("El hueso se está quemando. Riega con la barra espaciadora", 5, 6);
         return calor;
@@ -681,12 +823,14 @@ public class JuegoTercerosMolares : MonoBehaviour
             pieza.position = desde.position + Vector3.up * sale * 1.7f + atras * Mathf.Sin(sale * Mathf.PI * 0.5f);
             pieza.rotation = Quaternion.AngleAxis(Mathf.Sin(sale * 9) * 5 * (1 - sale), Vector3.forward) * desde.rotation;
             if (tomado) punta = CentroDe(pieza) + Vector3.up * 0.1f;
+            Manchar(pieza, Mathf.SmoothStep(0, 1, sale * 2.5f));
             Avance(sale);
             yield return null;
         }
         Destroy(flecha);
         AgregarSangre(caso.alveolo, 0.55f);
         AgregarSangre(caso.alveolo - Vector3.up * 0.6f, 0.6f);
+        charcoMeta = 1;
         ApagarUso();
         puntaFija = false;
         Elegir(-1);
@@ -710,20 +854,14 @@ public class JuegoTercerosMolares : MonoBehaviour
     // ----- Lavado
     IEnumerator Lavado()
     {
+        if (limpiando) AlternarLimpieza();
+        lavandoAlveolo = true; // aquí la jeringa con suero es el instrumento del paso
         yield return Paso("Lavado del alvéolo", "Toma la jeringa con suero fisiológico.", Instrumento.Suero,
             "Mantén el clic y recorre la sangre para lavar el alvéolo.");
         float cantidadInicial = Mathf.Max(0.01f, SangreTotal());
         float lavado = 0, afuera = 0;
         objetivo = caso.alveolo;
-        Ensenar(Gesto.Recorrer, () =>
-        {
-            var v = new List<Vector2>();
-            for (int i = 0; i < sangre.Count; i++) if (sangreMeta[i] > 0.05f) v.Add(EnPantalla(sangre[i]));
-            if (v.Count == 0) v.Add(EnPantalla(caso.alveolo));
-            v.Sort((a, b) => a.x.CompareTo(b.x));
-            while (v.Count > 6) for (int i = v.Count - 2; i > 0 && v.Count > 6; i -= 2) v.RemoveAt(i);
-            return v.ToArray();
-        }, LevanteDedo, 420);
+        Ensenar(Gesto.Recorrer, PuntosSangre, LevanteDedo, 420);
         while (lavado < 1)
         {
             bool lava = Presiona;
@@ -743,17 +881,52 @@ public class JuegoTercerosMolares : MonoBehaviour
                 if (afuera > 0.8f) Fallo("Apunta el suero hacia el alvéolo", 1, 0);
             }
             lavado = Mathf.Clamp01((1 - SangreTotal() / cantidadInicial) / 0.82f);
+            charcoMeta = Mathf.Min(charcoMeta, 1 - lavado);
             Avance(lavado);
             yield return null;
         }
         for (int i = 0; i < sangreMeta.Count; i++) sangreMeta[i] = 0;
-        AgregarSangre(caso.alveolo - Vector3.up * 0.55f, 0.42f); // coágulo en el fondo
+        AgregarSangre(coagulo = caso.alveolo - Vector3.up * 0.55f, 0.42f); // coágulo en el fondo
+        lavandoAlveolo = false;
         ApagarUso();
         Logro("Alvéolo limpio, con su coágulo");
         yield return new WaitForSeconds(0.5f);
     }
 
     float SangreTotal() { float s = 0; foreach (float r in sangreMeta) s += r; return s; }
+
+    // ----- Esponja hemostática
+    IEnumerator Esponja()
+    {
+        yield return Paso("Esponja hemostática", "Toma la esponja de colágeno. Se usa solo en algunos casos, como apoyo cuando la herida es más grande.", Instrumento.Esponja,
+            "Mantén el clic sobre el alvéolo para dejarla adentro. Absorbe sangre, ayuda a formar el coágulo y se reabsorbe sola.");
+        var sitio = esponjaColocada.position;
+        var arriba = caso.alveolo + Vector3.up * 0.55f;
+        var marca = Marca(arriba, 0.13f);
+        float baja = 0;
+        objetivo = caso.alveolo;
+        Ensenar(Gesto.Mantener, () => new[] { EnPantalla(caso.alveolo) });
+        while (baja < 1)
+        {
+            Latir(marca, 1 - baja);
+            bool pone = Presiona && DistanciaCursor(caso.alveolo) < 130 * Margen;
+            baja = Mathf.Clamp01(baja + (pone ? Time.deltaTime / 1.4f : -Time.deltaTime));
+            usando = puntaFija = pone;
+            if (pone) punta = Vector3.Lerp(arriba, sitio, Mathf.SmoothStep(0, 1, baja));
+            Avance(baja);
+            yield return null;
+        }
+        Destroy(marca);
+        ApagarUso();
+        puntaFija = false;
+        Elegir(-1);
+        esponjaColocada.gameObject.SetActive(true);
+        coagulo = sitio;
+        // se empapa de a poco
+        AgregarSangre(sitio - Vector3.up * 0.10f, 0.40f);
+        Logro("La esponja se empapa y sostiene el coágulo");
+        yield return new WaitForSeconds(1.8f);
+    }
 
     // ----- Sutura
     IEnumerator Sutura()
@@ -776,11 +949,11 @@ public class JuegoTercerosMolares : MonoBehaviour
                 bool tactil = puntero.Tactil, puesto = false;
                 while (!puesto)
                 {
-                    if (tactil != puntero.Tactil) { Destroy(marca); marca = Marca(p, 0.11f); tactil = puntero.Tactil; puntero.Levante = tactil ? LevanteDedo : 0; gestoActual = tactil ? Gesto.ArrastrarYSoltar : Gesto.Pulsar; }
+                    if (tactil != puntero.Tactil) { Destroy(marca); marca = Marca(p, 0.11f); tactil = puntero.Tactil; levantePaso = tactil ? LevanteDedo : 0; gestoActual = tactil ? Gesto.ArrastrarYSoltar : Gesto.Pulsar; }
                     Latir(marca, 1);
                     Hebra(hebra, a);
                     // con el mouse pincha al hacer clic; con el dedo, al levantarlo, para poder apuntar antes
-                    if (elegida == (int)Instrumento.Portaagujas && (tactil ? puntero.Suelta : Clic))
+                    if (elegida == (int)Instrumento.Portaagujas && (tactil ? Suelta : Clic))
                     {
                         puntaSuave = punta; // la punta ya alcanzó al cursor
                         float d = (EnPantalla(puntaSuave) - EnPantalla(p)).magnitude / EscalaPantalla;
@@ -839,7 +1012,7 @@ public class JuegoTercerosMolares : MonoBehaviour
     void Hebra(Trazo hebra, Vector3 desde)
     {
         if (hebra == null) return;
-        bool enMano = elegida == (int)Instrumento.Portaagujas;
+        bool enMano = EnMano == (int)Instrumento.Portaagujas;
         hebra.objeto.SetActive(enMano);
         if (!enMano) return;
         var hasta = herramientas[elegida].modelo.TransformPoint(agujaCola);
@@ -878,8 +1051,8 @@ public class JuegoTercerosMolares : MonoBehaviour
     // ----- Compresión
     IEnumerator Compresion()
     {
-        yield return Paso("Compresión con gasa", "Toma la gasa estéril.", Instrumento.Gasa,
-            "Mantén el clic sobre la herida para comprimir y detener el sangrado.");
+        yield return Paso("Gasa y mordida", "Toma la gasa estéril.", Instrumento.Gasa,
+            "Mantén el clic sobre la herida para dejar la gasa encima.");
         var sitio = gasaColocada.position;
         var marca = Marca(caso.alveolo + Vector3.up * 0.5f, 0.13f);
         float t = 0;
@@ -888,19 +1061,41 @@ public class JuegoTercerosMolares : MonoBehaviour
         while (t < 1)
         {
             Latir(marca, 1 - t);
-            bool aprieta = Presiona && DistanciaCursor(caso.alveolo) < 130 * Margen;
-            usando = puntaFija = aprieta;
-            if (aprieta) { t += Time.deltaTime / 2.2f; punta = sitio; }
-            Avance(t);
+            bool pone = Presiona && DistanciaCursor(caso.alveolo) < 130 * Margen;
+            usando = puntaFija = pone;
+            if (pone) { t += Time.deltaTime / 0.8f; punta = sitio; }
+            Avance(t * 0.3f);
             yield return null;
         }
         Destroy(marca);
-        ApagarUso();
         puntaFija = false;
         Elegir(-1);
         gasaColocada.gameObject.SetActive(true);
-        Logro("Hemostasia lograda");
-        yield return new WaitForSeconds(1.4f);
+
+        // el paciente muerde: la presión es lo que frena el sangrado
+        interfaz.Instruccion("Pídele que muerda: mantén el clic sobre la gasa hasta completar 30 minutos.");
+        while (puntero.Ocupado) yield return null;
+        float minutos = 0, fuerza = 0;
+        Ensenar(Gesto.Mantener, () => new[] { EnPantalla(caso.alveolo) });
+        while (minutos < 30)
+        {
+            bool muerde = Presiona && DistanciaCursor(caso.alveolo) < 170 * Margen;
+            fuerza = Mathf.MoveTowards(fuerza, muerde ? 1 : 0, Time.deltaTime * 4);
+            // se aplasta entre los dientes
+            gasaColocada.localScale = new Vector3(1 + 0.10f * fuerza, 1 - 0.38f * fuerza, 1 + 0.08f * fuerza);
+            if (muerde) minutos += Time.deltaTime * 10;
+            interfaz.Medidor("Mordiendo la gasa: " + Mathf.Min(30, Mathf.FloorToInt(minutos)) + " de 30 minutos", minutos / 30, 0, 1);
+            Avance(0.3f + 0.7f * minutos / 30);
+            yield return null;
+        }
+        ApagarUso();
+        Logro("Sangrado controlado: el coágulo ya protege el hueso");
+        for (float k = 0; k < 1.6f; k += Time.deltaTime)
+        {
+            fuerza = Mathf.MoveTowards(fuerza, 0.35f, Time.deltaTime);
+            gasaColocada.localScale = new Vector3(1 + 0.10f * fuerza, 1 - 0.38f * fuerza, 1 + 0.08f * fuerza);
+            yield return null;
+        }
     }
 
     // ---------- Cierre ----------
@@ -948,6 +1143,14 @@ public class JuegoTercerosMolares : MonoBehaviour
     // ---------- Sangre ----------
     void AgregarSangre(Vector3 p, float radio)
     {
+        // una mancha ya lavada deja su lugar
+        for (int i = 0; i < sangre.Count; i++)
+            if (sangreMeta[i] <= 0.02f && sangre[i].w < 0.04f)
+            {
+                sangre[i] = new Vector4(p.x, p.y, p.z, 0.01f);
+                sangreMeta[i] = radio;
+                return;
+            }
         if (sangre.Count >= sangreGpu.Length)
         {
             // si no queda espacio, crece la mancha más cercana
@@ -959,6 +1162,59 @@ public class JuegoTercerosMolares : MonoBehaviour
         }
         sangre.Add(new Vector4(p.x, p.y, p.z, 0.01f));
         sangreMeta.Add(radio);
+    }
+
+    static readonly int Mancha = Shader.PropertyToID("_Mancha");
+    /// <summary>Deja sangre pegada en la raíz de la pieza que sale.</summary>
+    static void Manchar(Transform pieza, float cuanto) => pieza.GetComponent<Renderer>().material.SetFloat(Mancha, cuanto);
+
+    // Superficie líquida que llena el alvéolo; las paredes le dan el contorno
+    Transform charco;
+    float charcoNivel, charcoMeta;
+
+    void CrearCharco()
+    {
+        const int Lados = 40, Anillos = 6;
+        var v = new List<Vector3>(); var n = new List<Vector3>(); var c = new List<Color>(); var mm = new List<Vector4>(); var t = new List<int>();
+        for (int r = 0; r <= Anillos; r++)
+        for (int l = 0; l < Lados; l++)
+        {
+            float a = l * Mathf.PI * 2 / Lados, k = (float)r / Anillos;
+            var p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * k;
+            v.Add(p); n.Add((Vector3.up + p * (0.55f * k * k)).normalized); mm.Add(new Vector4(p.x * 5, 0, p.z * 5, 1));
+            var tono = new Color(0.17f, 0.003f, 0.005f); tono.a = 1;
+            c.Add(tono);
+            if (r == Anillos) continue;
+            int i = r * Lados + l, j = r * Lados + (l + 1) % Lados;
+            t.AddRange(new[] { i, j, j + Lados, i, j + Lados, i + Lados });
+        }
+        var malla = new Mesh { name = "Charco" };
+        malla.SetVertices(v); malla.SetNormals(n); malla.SetColors(c); malla.SetUVs(0, mm); malla.SetTriangles(t, 0);
+        malla.RecalculateBounds();
+        var g = new GameObject("Charco de sangre", typeof(MeshFilter), typeof(MeshRenderer));
+        g.transform.SetParent(transform, false);
+        g.GetComponent<MeshFilter>().sharedMesh = malla;
+        var r0 = g.GetComponent<MeshRenderer>();
+        r0.material = casos[0].diente.GetComponent<Renderer>().sharedMaterial;
+        var m = r0.material;
+        m.SetFloat("_RecibeSangre", 0); m.SetFloat("_Suavidad", 0.97f); m.SetFloat("_Relieve", 0.7f); m.SetFloat("_Escala", 0.45f);
+        m.SetColor("_Interior", new Color(1, 0.05f, 0.03f)); m.SetFloat("_Translucidez", 0.5f);
+        r0.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        charco = g.transform;
+        g.SetActive(false);
+    }
+
+    void MoverCharco()
+    {
+        charcoNivel = Mathf.MoveTowards(charcoNivel, charcoMeta, Time.deltaTime * 0.55f);
+        bool hay = charcoNivel > 0.01f;
+        if (charco.gameObject.activeSelf != hay) charco.gameObject.SetActive(hay);
+        if (!hay) return;
+        // sube con cada latido y se inclina apenas, como un líquido
+        float late = Mathf.Sin(Time.time * 7.5f) * 0.006f;
+        charco.position = caso.alveolo + Vector3.up * (Mathf.Lerp(-0.85f, -0.22f, charcoNivel) + late);
+        charco.rotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.7f) * 1.6f, 0, Mathf.Cos(Time.time * 1.3f) * 1.6f);
+        charco.localScale = Vector3.one * 0.5f;
     }
 
     // ---------- Cada cuadro ----------
@@ -975,6 +1231,7 @@ public class JuegoTercerosMolares : MonoBehaviour
 
     void Update()
     {
+        puntero.Levante = limpiando ? LevanteDedo : levantePaso;
         puntero.Actualizar();
         if (operando)
         {
@@ -986,7 +1243,8 @@ public class JuegoTercerosMolares : MonoBehaviour
             var k = Keyboard.current;
             if (k != null)
                 for (int i = 0; i < herramientas.Length; i++)
-                    if (k[Key.Digit1 + i].wasPressedThisFrame && elegida != i) Elegir(i);
+                    if (k[Key.Digit1 + i].wasPressedThisFrame && EnMano != i) Pedir(i);
+            if (k != null && k.cKey.wasPressedThisFrame) AlternarLimpieza();
         }
 
         for (int i = 0; i < sangreGpu.Length; i++)
@@ -1006,7 +1264,9 @@ public class JuegoTercerosMolares : MonoBehaviour
 
     void LateUpdate()
     {
+        Limpiar();
         MoverCamara();
+        MoverCharco();
         MoverInstrumento();
         MostrarGuia();
     }
@@ -1050,14 +1310,17 @@ public class JuegoTercerosMolares : MonoBehaviour
 
     void MoverInstrumento()
     {
-        if (elegida < 0) return;
-        var h = herramientas[elegida];
-        if (!puntaFija)
+        int mano = EnMano;
+        if (mano < 0) return;
+        var h = herramientas[mano];
+        if (!puntaFija || limpiando)
         {
             // la aguja apunta justo sobre la encía; el resto queda a media altura
-            bool cose = elegida == (int)Instrumento.Portaagujas && gestoActual != Gesto.Ninguno;
+            bool cose = mano == (int)Instrumento.Portaagujas && gestoActual != Gesto.Ninguno;
             var plano = new Plane(-camara.transform.forward, cose ? objetivo + Vector3.up * 0.12f : caso.alveolo + Vector3.up * 0.7f);
             var rayo = camara.ScreenPointToRay(puntero.Posicion);
+            // con el cursor lejos (por ejemplo, sobre el botón) la jeringa espera a un lado sin tapar la vista
+            if (limpiando && !puntero.Presiona && ZonaLibre(puntero.Posicion)) rayo = camara.ScreenPointToRay(EnPantalla(caso.alveolo) + new Vector2(230, 40) * EscalaPantalla);
             if (plano.Raycast(rayo, out float d)) punta = rayo.GetPoint(d);
         }
         puntaSuave = Vector3.Lerp(puntaSuave, punta, 1 - Mathf.Exp(-Time.deltaTime * 40));
@@ -1066,16 +1329,16 @@ public class JuegoTercerosMolares : MonoBehaviour
         // el eje del instrumento es Y; su cara ancha mira a la cámara
         var rota = Quaternion.LookRotation(Vector3.Cross(Vector3.Cross(dir, -c.forward), dir), dir);
         // lo que sigue al cursor es la punta que trabaja, no el origen del modelo
-        var local = elegida == (int)Instrumento.Portaagujas ? agujaPunta : elegida == (int)Instrumento.Suero ? new Vector3(-0.3f, 0, 0) : Vector3.zero;
+        var local = mano == (int)Instrumento.Portaagujas ? agujaPunta : mano == (int)Instrumento.Suero ? new Vector3(-0.3f, 0, 0) : Vector3.zero;
         var sitio = puntaSuave - rota * local;
-        if (elegida == (int)Instrumento.Portaagujas && giroAguja > 0)
+        if (mano == (int)Instrumento.Portaagujas && giroAguja > 0)
         {
             var centro = sitio + rota * agujaCentro;
             var avanza = Quaternion.AngleAxis(-giroAguja, rota * agujaEje);
             sitio = centro + avanza * (sitio - centro);
             rota = avanza * rota;
         }
-        if (usando && elegida == (int)Instrumento.Fresa) sitio += Random.insideUnitSphere * 0.008f;
+        if (usando && mano == (int)Instrumento.Fresa) sitio += Random.insideUnitSphere * 0.008f;
         h.modelo.SetPositionAndRotation(sitio, rota);
         if (h.giratoria != null && usando) h.giratoria.Rotate(0, 2300 * Time.deltaTime, 0, Space.Self);
         agua.transform.SetPositionAndRotation(puntaSuave + dir * 0.25f, Quaternion.LookRotation(-dir));

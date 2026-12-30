@@ -26,6 +26,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Escala: 3.2
+    - _Mancha: 0
     - _RecibeSangre: 0
     - _Relieve: 0.5
     - _Suavidad: 0.18

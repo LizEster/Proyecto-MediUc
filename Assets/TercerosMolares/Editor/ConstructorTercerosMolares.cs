@@ -150,7 +150,7 @@ public static class ConstructorTercerosMolares
         var encia = Tejido("Encia", 0.74f, 0.30f, 1.9f, new Color(1f, 0.30f, 0.22f), 0.75f, 0.35f);
         var mucosa = Tejido("Mucosa", 0.78f, 0.25f, 0.8f, new Color(1f, 0.22f, 0.16f), 0.8f, 0.7f);
         var lengua = Tejido("Lengua", 0.62f, 0.9f, 1.8f, new Color(1f, 0.28f, 0.22f), 0.7f);
-        var esmalte = Tejido("Diente", 0.90f, 0.05f, 1.2f, new Color(1f, 0.78f, 0.52f), 0.42f, 0, 0.35f);
+        var esmalte = Tejido("Diente", 0.90f, 0.05f, 1.2f, new Color(1f, 0.78f, 0.52f), 0.42f, 0, 0.8f);
         var piel = Tejido("Piel", 0.48f, 0.55f, 1.7f, new Color(1f, 0.35f, 0.22f), 0.6f, 0, 0);
         var tela = Tejido("Campo esteril", 0.18f, 0.5f, 3.2f, new Color(0.5f, 0.8f, 0.8f), 0.15f, 0, 0);
         var metal = Liso("Acero", new Color(0.80f, 0.81f, 0.83f), 1, 0.86f);
@@ -170,7 +170,7 @@ public static class ConstructorTercerosMolares
 
         // Boca superior: mismas formas, volteadas
         Func<Vector3, float> sup = p => Anatomia.Encia(Anatomia.Superior, Anatomia.Arriba, null, 0, Anatomia.ASuperior(p), 0);
-        Objeto("Encía superior", superior, Guardar(Malla("Encia superior", sup, new Vector3(-46, 18, -14), new Vector3(46, 74, 92), 0.6f,
+        Objeto("Encía superior", superior, Guardar(Malla("Encia superior", sup, new Vector3(-46, 18, -14), new Vector3(46, 74, 92), 0.75f,
             (p, n) => ColorEncia(p, 0, Anatomia.ASuperior(p).y), p => Mathf.Min(sup(p), Anatomia.Proximo(Anatomia.Arriba, Anatomia.ASuperior(p))))), encia);
         var arriba = Grupo("Dientes superiores", superior);
         foreach (var d in Anatomia.Arriba)
@@ -183,8 +183,8 @@ public static class ConstructorTercerosMolares
                 var w = DeSuperior(new Vector3((i & 1) == 0 ? a.x : b.x, (i & 2) == 0 ? -5 : b.y, (i & 4) == 0 ? a.z : b.z));
                 min = Vector3.Min(min, w); max = Vector3.Max(max, w);
             }
-            Objeto("Diente", arriba, Guardar(Malla("Diente superior", p => d.Dist(Anatomia.ASuperior(p)), min, max, 0.24f,
-                (p, n) => d.Color(Anatomia.ASuperior(p), n), p => Mathf.Min(d.Dist(Anatomia.ASuperior(p)), sup(p)), default, 0.8f)), esmalte);
+            Objeto("Diente", arriba, Guardar(Malla("Diente superior", p => d.Dist(Anatomia.ASuperior(p)), min, max, 0.36f,
+                (p, n) => d.Color(Anatomia.ASuperior(p), n), p => Mathf.Min(d.Dist(Anatomia.ASuperior(p)), sup(p)), default, 0.8f, p => Anatomia.Pulido(d, d.ALocal(Anatomia.ASuperior(p))))), esmalte);
         }
 
         // Paredes de la boca, en dos mitades para poder ocultar el paladar
@@ -203,7 +203,7 @@ public static class ConstructorTercerosMolares
             return k * (1 + 0.18f * Mathf.Pow(Mathf.Clamp01(Anatomia.Ruido(p * 1.5f)), 2));
         })), lengua);
 
-        Objeto("Labios y piel", boca, Guardar(Malla("Labios y piel", Anatomia.Labios, new Vector3(-70, -36, -24), new Vector3(70, 74, 30), 0.7f, (p, n) =>
+        Objeto("Labios y piel", boca, Guardar(Malla("Labios y piel", Anatomia.Labios, new Vector3(-70, -36, -24), new Vector3(70, 74, 30), 0.85f, (p, n) =>
             Mezcla(new Color(0.70f, 0.48f, 0.385f), new Color(0.68f, 0.36f, 0.345f), Anatomia.Bermellon(p) * 0.85f) * (1 + 0.07f * Anatomia.Fbm(p * 0.3f)))), piel);
 
         Objeto("Campo estéril", boca, Guardar(Tela("Campo esteril", new Vector3(0, 19, -9), 57, 43, 230)), tela);
@@ -233,7 +233,8 @@ public static class ConstructorTercerosMolares
     {
         Caja(d, out var a, out var b, false);
         a.y = Mathf.Max(a.y, d.pos.y - 6);
-        return Objeto("Diente", padre, Guardar(Malla("Diente", d.Dist, a, b, 0.24f, d.Color, p => Mathf.Min(d.Dist(p), encia(p)), default, 0.8f)), m);
+        return Objeto("Diente", padre, // los del lado que se opera se ven de cerca
+            Guardar(Malla("Diente", d.Dist, a, b, d.s > 25 ? 0.22f : 0.36f, d.Color, p => Mathf.Min(d.Dist(p), encia(p)), default, 0.8f, p => Anatomia.Pulido(d, d.ALocal(p)))), m);
     }
 
     // ---------- Casos ----------
@@ -255,14 +256,14 @@ public static class ConstructorTercerosMolares
                 paciente = "Camila", edad = 24,
                 motivo = "Se muerde la mejilla y le cuesta limpiar la muela del juicio.",
                 pista = "Observa la posición de la muela, cuánto hueso la cubre y a qué distancia pasa el nervio dentario inferior.",
-                explicacion = "La muela estaba erupcionada, así que bastó una exodoncia simple. Indicaciones: morder la gasa 30 minutos, frío local, dieta blanda y no fumar ni enjuagarse con fuerza por 24 horas."
+                explicacion = "La muela estaba erupcionada, así que bastó una exodoncia simple. En estos casos suele bastar con morder una gasa: el coágulo se forma solo, con la propia sangre del alvéolo, y es la base para que se rellene de tejido y luego de hueso."
             },
             new CasoClinico
             {
                 paciente = "Diego", edad = 27, compleja = true,
                 motivo = "Dolor y encía inflamada detrás de la última muela.",
                 pista = "Observa la posición de la muela, cuánto hueso la cubre y a qué distancia pasa el nervio dentario inferior.",
-                explicacion = "Era un tercer molar semi-incluido e inclinado hacia adelante. Se resolvió con colgajo, osteotomía, odontosección y sutura. Indicaciones: gasa 30 minutos, frío local, analgésicos según receta y control para retirar los puntos."
+                explicacion = "Era un tercer molar semi-incluido e inclinado hacia adelante. Se resolvió con colgajo, osteotomía, odontosección y sutura. La esponja es un apoyo que se usa solo en algunos casos: ayuda a formar el coágulo y se reabsorbe sola. Falta un control para revisar la herida y los puntos."
             },
             new CasoClinico
             {
@@ -371,7 +372,7 @@ public static class ConstructorTercerosMolares
         Caja(d, out var a, out var b, true);
         Func<Vector3, float> corte = q => parte == 0 ? -99 : 0.35f - parte * (q.x - 0.2f - 0.25f * Anatomia.Ruido(q * 0.8f));
         Func<Vector3, float> f = q => Mathf.Max(d.Forma(q), corte(q));
-        var g = Objeto(nombre, padre, Guardar(Malla(nombre, f, a, b, 0.22f, (q, n) =>
+        var g = Objeto(nombre, padre, Guardar(Malla(nombre, f, a, b, 0.18f, (q, n) =>
         {
             if (parte != 0 && d.Forma(q) < -0.12f)
             {
@@ -380,7 +381,7 @@ public static class ConstructorTercerosMolares
                 return d.Forma(q) > -1.3f && q.y > 0.5f ? new Color(0.94f, 0.91f, 0.84f) : k;
             }
             return d.Color(d.AMundo(q), n);
-        }, null, default, 0.8f)), m);
+        }, null, default, 0.8f, q => parte != 0 && d.Forma(q) < -0.12f ? 0.75f : Anatomia.Pulido(d, q))), m);
         g.transform.position = d.pos * Escala;
         // ex × ey = ez en el lado izquierdo, así que es una rotación pura
         g.transform.rotation = Quaternion.LookRotation(d.ez, d.ey);
@@ -611,6 +612,26 @@ public static class ConstructorTercerosMolares
         juego.gasaColocada.GetComponent<MeshRenderer>().sharedMaterial = tela;
         juego.gasaColocada.gameObject.SetActive(false);
 
+        // Esponja de gelatina o colágeno: porosa, se deja dentro del alvéolo y se reabsorbe
+        var esponja = Tejido("Esponja", 0.12f, 1.4f, 2.2f, new Color(1f, 0.85f, 0.65f), 0.55f);
+        var es = Nueva("Esponja", normal);
+        Func<Vector3, float> fe = p =>
+        {
+            float d = Anatomia.Caja(p + Vector3.one * 0.25f * Anatomia.Ruido(p * 0.5f), new Vector3(2.7f, 2.1f, 2.7f), 0.7f);
+            float poro = Mathf.Max(Anatomia.Ruido(p * 1.25f + Vector3.one * 7), Anatomia.Ruido(p * 2.1f + Vector3.one * 3) * 0.8f);
+            return d + 0.75f * Anatomia.Paso(0.18f, 0.55f, poro);
+        };
+        var mallaEsponja = Guardar(Malla("Esponja", fe, new Vector3(-4, -3.4f, -4), new Vector3(4, 3.4f, 4), 0.22f, (p, n) => new Color(0.93f, 0.86f, 0.72f) * (0.95f + 0.05f * Anatomia.Ruido(p * 2))));
+        Objeto("Esponja en la pinza", es, mallaEsponja, esponja);
+        foreach (int s in new[] { -1, 1 })
+            Parte(es, s < 0 ? "Pinza izquierda" : "Pinza derecha", metal, new Pieza().Unir(18, false, Suave(6,
+                S(s * 2.5f, 0.2f, 0, 0.30f, 0.8f), S(s * 2.7f, 3, 0, 0.45f, 0.9f), S(s * 3.4f, 14, 0, 0.7f, 1.3f), S(s * 5.6f, 45, 0, 0.8f, 2.4f), S(s * 5.0f, 80, 0, 0.8f, 2.8f), S(s * 0.9f, 118, 0, 0.8f, 2.2f), S(s * 0.5f, 124, 0, 0.8f, 1.8f))));
+        var puesta = Objeto("Esponja colocada", raiz, mallaEsponja, esponja);
+        puesta.transform.position = juego.casos[1].alveolo + new Vector3(0, -0.42f, 0);
+        puesta.transform.rotation = Quaternion.Euler(8, 25, -6);
+        puesta.SetActive(false);
+        juego.esponjaColocada = puesta.transform;
+
         juego.herramientas = lista.ToArray();
         Iconos(lista, juego);
         foreach (var h in lista) h.modelo.gameObject.SetActive(false);
@@ -680,10 +701,11 @@ public static class ConstructorTercerosMolares
         {
             foreach (var o in lista) o.modelo.gameObject.SetActive(o == h);
             h.modelo.SetPositionAndRotation(lejos, Quaternion.Euler(0, 0, h.nombre == "Gasa" ? 0 : -52));
+            bool chica = h.nombre == "Esponja";
             bool grande = h.nombre == "Gasa";
             // se encuadra la punta, que es lo que distingue a cada instrumento
-            float alto = grande ? 0.95f : h.nombre == "Fórceps" || h.nombre == "Suero" || h.nombre == "Jeringa" ? 4.6f : h.nombre == "Elevador" ? 3.9f : 2.9f;
-            var centro = lejos + (grande ? Vector3.zero : h.modelo.up * alto * 1.18f);
+            float alto = grande ? 0.95f : chica ? 1.15f : h.nombre == "Fórceps" || h.nombre == "Suero" || h.nombre == "Jeringa" ? 4.6f : h.nombre == "Elevador" ? 3.9f : 2.9f;
+            var centro = lejos + (grande ? Vector3.zero : h.modelo.up * alto * (chica ? 0.65f : 1.18f));
             cam.orthographicSize = alto;
             gCam.transform.position = centro + new Vector3(0, 0, -30);
             cam.Render();

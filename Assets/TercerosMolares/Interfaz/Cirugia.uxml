@@ -25,6 +25,7 @@
             <ui:VisualElement name="agua" class="agua oculto" picking-mode="Ignore">
                 <ui:Label name="agua-texto" class="agua-texto" picking-mode="Ignore" />
             </ui:VisualElement>
+            <ui:Button name="limpiar" class="limpiar oculto" text="Limpiar sangre" focusable="false" />
             <ui:Label name="aviso" class="aviso" picking-mode="Ignore" />
             <ui:VisualElement name="medidor" class="medidor" picking-mode="Ignore">
                 <ui:Label name="medidor-nombre" class="medidor-nombre" />
@@ -59,6 +60,15 @@
                     <ui:Button name="operar" class="boton principal" text="Operar en el CESFAM" />
                     <ui:Button name="derivar" class="boton" text="Derivar a Cirugía Maxilofacial" />
                 </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="indicaciones" class="capa centro velo oculto">
+            <ui:VisualElement class="panel indicaciones">
+                <ui:Label name="indicaciones-titulo" class="titulo-paso" />
+                <ui:Label class="instruccion" text="Marca todas las que correspondan. El coágulo protege el hueso y ayuda a rellenar el alvéolo." />
+                <ui:VisualElement name="indicaciones-lista" class="indicaciones-lista" />
+                <ui:Button name="entregar" class="boton principal" text="Entregar indicaciones" />
             </ui:VisualElement>
         </ui:VisualElement>
 

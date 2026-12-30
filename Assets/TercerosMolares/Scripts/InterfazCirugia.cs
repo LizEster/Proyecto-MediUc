@@ -7,12 +7,12 @@ using UnityEngine.UIElements;
 [RequireComponent(typeof(UIDocument))]
 public class InterfazCirugia : MonoBehaviour
 {
-    VisualElement raiz, hud, menu, radiografia, resultado, avance, medidor, zona, aguja, bandeja, pacientes, estrellas;
+    VisualElement raiz, hud, menu, indicaciones, radiografia, resultado, avance, medidor, zona, aguja, bandeja, pacientes, estrellas;
     Label paso, paciente, titulo, instruccion, pulso, comodidad, precision, tiempo, aviso, medidorNombre;
     Button[] botones = Array.Empty<Button>();
     VisualElement agua;
     Label aguaTexto, camaraTexto;
-    Button centrar;
+    Button centrar, limpiar;
     GuiaGesto guia;
     GuiaGesto.Camara guiaCamara;
     string instruccionActual = "";
@@ -23,13 +23,16 @@ public class InterfazCirugia : MonoBehaviour
     public Action<int> AlElegirPaciente;
     public Action<bool> AlDecidir;      // true = operar
     public Action<bool> AlCerrar;       // true = repetir
-    public Action AlCentrar;
+    public Action AlCentrar, AlLimpiar;
+    public Action<int> AlIndicar;       // cuántas quedaron mal; 0 = todas bien
 
     void OnEnable()
     {
         raiz = GetComponent<UIDocument>().rootVisualElement;
         hud = raiz.Q("hud"); menu = raiz.Q("menu"); radiografia = raiz.Q("radiografia"); resultado = raiz.Q("resultado");
         avance = raiz.Q("avance"); medidor = raiz.Q("medidor"); zona = raiz.Q("medidor-zona"); aguja = raiz.Q("medidor-aguja");
+        indicaciones = raiz.Q("indicaciones");
+        raiz.Q<Button>("entregar").clicked += Entregar;
         bandeja = raiz.Q("bandeja"); pacientes = raiz.Q("pacientes"); estrellas = raiz.Q("estrellas");
         paso = raiz.Q<Label>("paso"); paciente = raiz.Q<Label>("paciente"); titulo = raiz.Q<Label>("titulo");
         instruccion = raiz.Q<Label>("instruccion"); pulso = raiz.Q<Label>("pulso"); comodidad = raiz.Q<Label>("comodidad");
@@ -40,6 +43,8 @@ public class InterfazCirugia : MonoBehaviour
         guiaCamara = new GuiaGesto.Camara(); guiaCamara.style.flexGrow = 1; raiz.Q("camara-gesto").Add(guiaCamara);
         centrar = raiz.Q<Button>("centrar");
         centrar.clicked += () => AlCentrar?.Invoke();
+        limpiar = raiz.Q<Button>("limpiar");
+        limpiar.clicked += () => AlLimpiar?.Invoke();
         ConDedos(Application.isMobilePlatform);
         raiz.Q<Button>("volver").clicked += () => SceneManager.LoadScene("Atenciones");
         raiz.Q<Button>("operar").clicked += () => AlDecidir?.Invoke(true);
@@ -53,6 +58,7 @@ public class InterfazCirugia : MonoBehaviour
     void Pantalla(VisualElement cual)
     {
         Ver(hud, cual == hud); Ver(menu, cual == menu); Ver(radiografia, cual == radiografia); Ver(resultado, cual == resultado);
+        Ver(indicaciones, cual == indicaciones);
         aviso.RemoveFromClassList("aviso-visible");
     }
 
@@ -126,6 +132,14 @@ public class InterfazCirugia : MonoBehaviour
     /// <summary>¿El dedo está sobre el botón de agua? Posición en píxeles de pantalla.</summary>
     public bool SobreAgua(Vector2 pantalla) => dedos && !agua.ClassListContains("oculto") && agua.worldBound.Contains(APanel(pantalla));
 
+    /// <summary>Botón para lavar la sangre; mientras se lava, sirve para terminar.</summary>
+    public void Limpiar(bool visible, bool limpiando)
+    {
+        Ver(limpiar, visible);
+        limpiar.EnableInClassList("limpiar-activo", limpiando);
+        limpiar.text = (limpiando ? "Volver a la cirugía" : "Limpiar sangre") + (dedos ? "" : " (C)");
+    }
+
     public void PuedeCentrar(bool si) => Ver(centrar, si);
 
     // ---------- Menú ----------
@@ -181,7 +195,7 @@ public class InterfazCirugia : MonoBehaviour
             int indice = i;
             var b = new Button(() => AlElegirHerramienta?.Invoke(indice)) { focusable = false };
             b.AddToClassList("herramienta");
-            b.Add(Texto((i + 1).ToString(), "herramienta-numero"));
+            b.Add(Texto(((i + 1) % 10).ToString(), "herramienta-numero"));
             var icono = new VisualElement { pickingMode = PickingMode.Ignore };
             icono.AddToClassList("herramienta-icono");
             icono.style.backgroundImage = new StyleBackground(herramientas[i].icono);
@@ -237,6 +251,79 @@ public class InterfazCirugia : MonoBehaviour
         aguja.style.left = Length.Percent(Mathf.Clamp01(valor) * 100);
     }
     public void OcultarMedidor() => medidor.RemoveFromClassList("medidor-visible");
+
+    // ---------- Indicaciones ----------
+    // Para cambiar una indicación basta con editar esta lista.
+    static readonly (string texto, bool correcta, string porque)[] Lista =
+    {
+        ("Morder la gasa unos 30 minutos y repetir si sigue sangrando", true, "La presión frena el sangrado mientras se forma el coágulo."),
+        ("Tomar líquidos con bombilla", false, "La succión puede sacar el coágulo de su lugar."),
+        ("Comer blando y evitar lo muy caliente", true, "Así no se golpea la herida ni vuelve a sangrar."),
+        ("Enjuagarse con fuerza hoy mismo para limpiar la herida", false, "El primer día puede arrastrar el coágulo. Después, enjuagues suaves."),
+        ("No fumar en los próximos días", true, "Fumar aumenta el riesgo de alveolitis seca y retrasa la cicatrización."),
+        ("Volver si el dolor aumenta entre el día 3 y el 5, o si hay mal sabor", true, "Puede ser alveolitis seca: el coágulo se perdió y el hueso quedó expuesto.")
+    };
+    readonly System.Collections.Generic.List<Button> filas = new System.Collections.Generic.List<Button>();
+    readonly bool[] marcadas = new bool[Lista.Length];
+    bool entregadas;
+
+    public void MostrarIndicaciones(CasoClinico caso)
+    {
+        raiz.Q<Label>("indicaciones-titulo").text = "¿Qué le indicas a " + caso.paciente + " para cuidar el coágulo?";
+        var lista = raiz.Q("indicaciones-lista");
+        lista.Clear();
+        filas.Clear();
+        entregadas = false;
+        for (int i = 0; i < Lista.Length; i++)
+        {
+            int indice = i;
+            marcadas[i] = false;
+            var b = new Button(() => Marcar(indice)) { focusable = false };
+            b.AddToClassList("indicacion");
+            var casilla = new VisualElement { pickingMode = PickingMode.Ignore };
+            casilla.AddToClassList("casilla");
+            b.Add(casilla);
+            var textos = new VisualElement { pickingMode = PickingMode.Ignore };
+            textos.AddToClassList("indicacion-textos");
+            textos.Add(Texto(Lista[i].texto, "indicacion-texto"));
+            textos.Add(Texto("", "indicacion-porque"));
+            b.Add(textos);
+            lista.Add(b);
+            filas.Add(b);
+            Revisar(i, false);
+        }
+        raiz.Q<Button>("entregar").text = "Entregar indicaciones";
+        Pantalla(indicaciones);
+    }
+
+    void Marcar(int i)
+    {
+        if (entregadas) return;
+        marcadas[i] = !marcadas[i];
+        Revisar(i, false);
+    }
+
+    void Revisar(int i, bool corrige)
+    {
+        bool bien = marcadas[i] == Lista[i].correcta;
+        filas[i].EnableInClassList("indicacion-marcada", marcadas[i]);
+        filas[i].EnableInClassList("indicacion-bien", corrige && bien);
+        filas[i].EnableInClassList("indicacion-mal", corrige && !bien);
+        var porque = filas[i].Q<Label>(className: "indicacion-porque");
+        porque.text = corrige ? (bien ? "" : Lista[i].correcta ? "Falta esta. " : "Esta no. ") + Lista[i].porque : "";
+        Ver(porque, corrige);
+    }
+
+    void Entregar()
+    {
+        if (entregadas) { AlIndicar?.Invoke(0); return; }
+        int errores = 0;
+        for (int i = 0; i < Lista.Length; i++) if (marcadas[i] != Lista[i].correcta) errores++;
+        for (int i = 0; i < Lista.Length; i++) Revisar(i, errores == 0 || marcadas[i] != Lista[i].correcta);
+        entregadas = errores == 0;
+        raiz.Q<Button>("entregar").text = entregadas ? "Ver resultado" : "Corregir y entregar";
+        AlIndicar?.Invoke(errores);
+    }
 
     // ---------- Resultado ----------
     public void MostrarResultado(string encabezado, string datos, string texto, int cuantas)

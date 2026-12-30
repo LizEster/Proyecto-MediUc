@@ -172,15 +172,12 @@ public static class Anatomia
             {
                 case Tipo.Molar:
                 {
-                    ancho = 0.85f + 0.15f * Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.75f)) - 0.05f * t;
-                    float sg = md * 0.165f, H = h * 0.74f;
-                    H += Cusp(p, -0.25f * md, 0.25f * bl, sg) * h * 0.27f;
-                    H += Cusp(p, 0.23f * md, 0.25f * bl, sg) * h * 0.25f;
-                    H += Cusp(p, -0.27f * md, -0.24f * bl, sg) * h * 0.24f;
-                    H += Cusp(p, 0.09f * md, -0.26f * bl, sg) * h * 0.22f;
-                    H += Cusp(p, 0.36f * md, -0.10f * bl, sg * 0.8f) * h * 0.18f;
-                    H += Surcos(p);
-                    alto = H;
+                    // la mejilla es más abultada cerca del cuello; la lengua, a media altura
+                    float panza = p.z < 0 ? Mathf.Pow(t, 0.62f) : Mathf.Pow(t, 0.95f);
+                    ancho = 0.86f + 0.14f * Mathf.Sin(Mathf.PI * panza) - 0.05f * t;
+                    // bajo el esmalte se angosta hacia el tronco de la raíz
+                    ancho -= 0.018f * Paso(0.16f, -0.20f, p.y - Cuello(p)) + 0.10f * Paso(0, -3.5f, p.y);
+                    alto = Oclusal(p, out _);
                     break;
                 }
                 case Tipo.Premolar:
@@ -207,9 +204,48 @@ public static class Anatomia
             float gz = hz * grosor * (tipo == Tipo.Molar || tipo == Tipo.Premolar ? ancho : 1);
             float gx = hx * ancho;
             float d = Caja2(p.x, p.z, gx, gz, Mathf.Min(r, Mathf.Min(gx, gz) * 0.96f));
-            float red = tipo == Tipo.Molar ? 1.5f : tipo == Tipo.Premolar ? 1.6f : 0.7f;
+            if (tipo == Tipo.Molar)
+            {
+                // surcos que bajan por la cara de la mejilla y de la lengua
+                float baja = Paso(0.30f, 0.75f, t);
+                float x0 = p.z < 0 ? -0.075f * md : -0.02f * md;
+                d += 0.42f * baja * Mathf.Exp(-Cuad((p.x - x0) / 0.62f)) * Paso(0.22f * bl, 0.42f * bl, Mathf.Abs(p.z));
+                if (p.z < 0) d += 0.28f * baja * Mathf.Exp(-Cuad((p.x - 0.25f * md) / 0.5f)) * Paso(0.22f * bl, 0.38f * bl, -p.z);
+                d = Max(d, (p.y - alto) * 0.80f, 1.0f);
+                return Max(d, -(p.y + 3.4f), 1.6f);
+            }
+            float red = tipo == Tipo.Premolar ? 1.6f : 0.7f;
             d = Max(d, (p.y - alto) * 0.72f, red);
             return Max(d, -(p.y + 2.5f), 1.5f);
+        }
+
+        /// <summary>Altura del límite entre esmalte y raíz: sube entre los dientes y baja en las caras libres.</summary>
+        public float Cuello(Vector3 p) => tipo == Tipo.Molar
+            ? 1.15f * Cuad(p.x / (md * 0.5f)) - 0.65f + 0.06f * Ruido(p * 1.3f) : 0;
+
+        /// <summary>Cara que mastica: cinco cúspides que se encuentran y dejan las fisuras entre ellas.</summary>
+        float Oclusal(Vector3 p, out float fisura)
+        {
+            float uno = -99, dos = -99;
+            // las fisuras no son rectas
+            var q = new Vector2(p.x + 0.30f * Ruido(new Vector3(p.x * 0.8f, semilla, p.z * 0.8f)), p.z + 0.30f * Ruido(new Vector3(p.z * 0.8f, p.x * 0.8f, semilla + 5)));
+            Cono(q, -0.24f, 0.25f, 1.06f, ref uno, ref dos);
+            Cono(q, 0.20f, 0.25f, 1.03f, ref uno, ref dos);
+            Cono(q, -0.26f, -0.25f, 1.00f, ref uno, ref dos);
+            Cono(q, 0.10f, -0.27f, 0.98f, ref uno, ref dos);
+            Cono(q, 0.35f, -0.08f, 0.93f, ref uno, ref dos);
+            fisura = Mathf.Exp(-Cuad((uno - dos) / 0.26f)) * Paso(0.46f * md, 0.36f * md, Mathf.Abs(p.x)) * Paso(0.49f * bl, 0.40f * bl, Mathf.Abs(p.z));
+            float cresta = 0.55f * h * 0.16f * Paso(0.30f * md, 0.42f * md, Mathf.Abs(p.x)) * Paso(0.36f * bl, 0.12f * bl, Mathf.Abs(p.z));
+            return uno + cresta - 0.34f * fisura;
+        }
+        void Cono(Vector2 q, float x, float z, float alto, ref float uno, ref float dos)
+        {
+            float dx = q.x - x * md, dz = q.y - z * bl;
+            float r = Mathf.Sqrt(dx * dx + dz * dz + 0.55f);
+            // rebordes que bajan desde la punta, más suaves hacia el centro
+            float cara = Mathf.Cos(3 * Mathf.Atan2(dz, dx) + semilla) * 0.10f * Mathf.Min(r, 2.2f);
+            float v = h * alto - 0.62f * (r - 0.74f) + cara;
+            if (v > uno) { dos = uno; uno = v; } else if (v > dos) dos = v;
         }
 
         static float Cuad(float x) => x * x;
@@ -218,13 +254,8 @@ public static class Anatomia
         public float Surcos(Vector3 p)
         {
             if (tipo != Tipo.Molar) return 0;
-            float borde = Paso(0.40f * md, 0.28f * md, Mathf.Abs(p.x));
-            float central = Mathf.Exp(-Cuad((p.z - 0.25f * Mathf.Sin(p.x * 1.5f + semilla)) / 0.36f)) * borde;
-            float borde2 = Paso(0.44f * bl, 0.30f * bl, Mathf.Abs(p.z));
-            float x0 = p.z > 0 ? -0.02f * md : -0.09f * md;
-            float trans = Mathf.Exp(-Cuad((p.x - x0 - 0.18f * p.z) / 0.33f)) * borde2;
-            float dist = p.z < 0 ? Mathf.Exp(-Cuad((p.x - 0.22f * md - 0.2f * p.z) / 0.3f)) * borde2 : 0;
-            return -0.6f * Mathf.Max(central, Mathf.Max(trans, dist * 0.8f));
+            Oclusal(p, out float f);
+            return -0.6f * f;
         }
 
         float Raices(Vector3 p)
@@ -232,18 +263,33 @@ public static class Anatomia
             if (tipo != Tipo.Molar)
                 return Capsula(new Vector3(p.x * 1.15f, p.y, p.z * 0.85f), new Vector3(0, 0, 0), new Vector3(0.6f, -raiz, 0),
                     Mathf.Min(md * 0.37f, bl * 0.34f), 0.8f) * 0.87f;
-            var q = new Vector3(p.x, p.y, p.z * 0.62f);
-            float curva = 0.10f * Cuad(Mathf.Max(0, -p.y - 4)) * 0.12f;
-            q.x -= curva;
-            float a = Capsula(q, new Vector3(-0.23f * md, -0.5f, 0), new Vector3(-0.21f * md, -raiz, 0), 2.35f, 0.9f);
-            float b = Capsula(q, new Vector3(0.23f * md, -0.5f, 0), new Vector3(0.20f * md, -raiz * 0.94f, 0), 2.25f, 0.85f);
-            return Min(a, b, 1.2f) * 0.85f;
+            float a = Raiz(p, -0.235f * md, 2.15f, bl * 0.37f, raiz, 0.24f);
+            float b = Raiz(p, 0.215f * md, 2.10f, bl * 0.32f, raiz * 0.93f, 0.12f);
+            return Min(a, b, 1.0f);
+        }
+
+        /// <summary>Las raíces se curvan hacia atrás al llegar a la punta.</summary>
+        float Curva(float y) => 1.5f * Mathf.Pow(Mathf.Clamp01((-y - 2.5f) / (raiz - 2.5f)), 2);
+
+        /// <summary>Raíz aplanada, con el surco que la recorre a lo largo.</summary>
+        float Raiz(Vector3 p, float x, float rx, float rz, float largo, float surco)
+        {
+            float t = Mathf.Clamp01((-p.y - 1) / (largo - 1));
+            float punta = Mathf.Sqrt(1 - Cuad(Mathf.Clamp((-p.y - largo + 1.6f) / 1.6f, 0, 0.995f)));
+            float gx = Mathf.Lerp(rx, 0.95f, Mathf.Pow(t, 1.35f)) * punta, gz = Mathf.Lerp(rz, 1.15f, Mathf.Pow(t, 1.25f)) * punta;
+            float dx = p.x - x * (1 - 0.12f * t) - Curva(p.y), dz = p.z;
+            gx *= 1 - surco * Mathf.Exp(-Cuad(dz / (gz * 0.42f))) * Paso(0, 0.25f, t);
+            float e = Mathf.Sqrt(Cuad(dx / gx) + Cuad(dz / gz));
+            float d = (e - 1) * Mathf.Min(gx, gz) * 0.8f;
+            return Max(Max(d, -(p.y + largo), 0.3f), p.y - 0.5f, 1);
         }
 
         public float Forma(Vector3 p)
         {
             float d = Min(Corona(p), Raices(p), 1.8f);
-            return d + 0.05f * Ruido(p * 0.9f + Vector3.one * semilla);
+            // vetas a lo largo de la raíz
+            float veta = p.y < 0 ? 0.045f * Ruido(new Vector3(p.x * 2.4f, p.y * 0.5f, p.z * 2.4f)) * Paso(0, -1, p.y) : 0;
+            return d + 0.05f * Ruido(p * 0.9f + Vector3.one * semilla) + veta;
         }
 
         /// <summary>Manga de encía alrededor del cuello.</summary>
@@ -269,8 +315,9 @@ public static class Anatomia
             float pulpa = Elipsoide(q - new Vector3(0, h * 0.18f, 0), new Vector3(md * 0.24f, h * 0.19f, bl * 0.22f));
             if (tipo == Tipo.Molar)
             {
-                pulpa = Mathf.Min(pulpa, Capsula(q, new Vector3(-0.22f * md, 1, 0), new Vector3(-0.21f * md, -raiz, 0), 0.75f, 0.2f));
-                pulpa = Mathf.Min(pulpa, Capsula(q, new Vector3(0.22f * md, 1, 0), new Vector3(0.21f * md + 0.3f, -raiz, 0), 0.75f, 0.2f));
+                var c = new Vector3(q.x - Curva(q.y), q.y, q.z);
+                pulpa = Mathf.Min(pulpa, Capsula(c, new Vector3(-0.22f * md, 1, 0), new Vector3(-0.21f * md, -raiz, 0), 0.75f, 0.2f));
+                pulpa = Mathf.Min(pulpa, Capsula(c, new Vector3(0.22f * md, 1, 0), new Vector3(0.20f * md, -raiz, 0), 0.75f, 0.2f));
             }
             else pulpa = Mathf.Min(pulpa, Capsula(q, new Vector3(0, 1, 0), new Vector3(0.5f, -raiz, 0), 0.8f, 0.2f));
             return pulpa < 0 ? 0.35f : 1.15f;
@@ -280,25 +327,35 @@ public static class Anatomia
         {
             var q = ALocal(p);
             float t = Mathf.Clamp01(q.y / h);
-            var raizC = new Color(0.85f, 0.74f, 0.55f);
-            var cuello = new Color(0.89f, 0.79f, 0.58f);
-            var cuerpo = new Color(0.93f, 0.88f, 0.76f);
-            var punta = new Color(0.90f, 0.89f, 0.83f);
-            var c = UnityEngine.Color.Lerp(raizC, cuello, Paso(-0.6f, 0.4f, q.y));
+            float borde = q.y - Cuello(q);
+            var raizC = new Color(0.80f, 0.67f, 0.46f);
+            var cuello = new Color(0.90f, 0.79f, 0.58f);
+            var cuerpo = new Color(0.94f, 0.89f, 0.78f);
+            var punta = new Color(0.88f, 0.90f, 0.88f);
+            var c = UnityEngine.Color.Lerp(raizC, cuello, Paso(-0.18f, 0.12f, borde));
             c = UnityEngine.Color.Lerp(c, cuerpo, Paso(0.05f, 0.45f, t));
-            c = UnityEngine.Color.Lerp(c, punta, Paso(0.6f, 1, t));
-            float mancha = Fbm(q * 0.6f + Vector3.one * semilla);
-            c *= 1 + 0.07f * mancha;
+            c = UnityEngine.Color.Lerp(c, punta, Paso(0.68f, 1, t) * 0.9f);
+            c *= 1 + 0.07f * Fbm(q * 0.6f + Vector3.one * semilla);
+            // línea fina donde termina el esmalte
+            c *= 1 - 0.14f * Mathf.Exp(-Cuad((borde + 0.05f) / 0.16f));
             if (q.y > h * 0.45f)
             {
                 float surco = Mathf.Clamp01(-Surcos(q) / 0.6f);
-                c = UnityEngine.Color.Lerp(c, new Color(0.45f, 0.29f, 0.15f), 0.55f * Mathf.Pow(surco, 5));
+                c = UnityEngine.Color.Lerp(c, new Color(0.76f, 0.62f, 0.42f), 0.30f * surco * surco);
+                c = UnityEngine.Color.Lerp(c, new Color(0.34f, 0.20f, 0.10f), 0.55f * Mathf.Pow(surco, 9));
             }
-            if (q.y < 0) c *= 1 + 0.12f * Ruido(new Vector3(q.x * 2, q.y * 0.6f, q.z * 2));
+            if (borde < 0)
+            {
+                c *= 1 + 0.13f * Ruido(new Vector3(q.x * 2, q.y * 0.6f, q.z * 2));
+                c = UnityEngine.Color.Lerp(c, new Color(0.66f, 0.47f, 0.29f), 0.4f * Paso(-0.55f * raiz, -raiz, q.y));
+            }
             c.a = 1;
             return c;
         }
     }
+
+    /// <summary>El esmalte brilla y la raíz es mate.</summary>
+    public static float Pulido(Diente d, Vector3 q) => Mathf.Lerp(0.62f, 1, Paso(-0.2f, 0.2f, q.y - d.Cuello(q))) - 0.25f * Mathf.Clamp01(-d.Surcos(q) / 0.6f) * Paso(0.45f, 0.6f, q.y / d.h);
 
     public static Diente Crear(Arco arco, Tipo tipo, float s, float md, float bl, float h, float raiz, float inclina = 0, float y = 0, float giro = 0)
     {

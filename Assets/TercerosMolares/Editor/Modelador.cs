@@ -48,14 +48,14 @@ public static class Modelador
     }
 
     public static Mesh Malla(string nombre, Func<Vector3, float> f, Vector3 min, Vector3 max, float celda,
-        Func<Vector3, Vector3, Color> color, Func<Vector3, float> oclusion = null, Vector3 pivote = default, float ao = 1)
+        Func<Vector3, Vector3, Color> color, Func<Vector3, float> oclusion = null, Vector3 pivote = default, float ao = 1, Func<Vector3, float> pulido = null)
     {
         celda *= Tosco;
         var vol = Volumen(f, min, max, celda, out int nx, out int ny, out int nz, out var o);
         var verts = new List<Vector3>(); var tris = new List<int>(); int[] idx = null;
         RedesSuperficie.Extraer(vol, nx, ny, nz, o, celda, verts, tris, ref idx);
         int n = verts.Count;
-        var p = verts.ToArray(); var nor = new Vector3[n]; var col = new Color32[n]; var mm = new Vector3[n];
+        var p = verts.ToArray(); var nor = new Vector3[n]; var col = new Color32[n]; var mm = new Vector4[n];
         oclusion = oclusion ?? f;
         Parallel.For(0, n, i =>
         {
@@ -76,10 +76,39 @@ public static class Modelador
             }
             var c = color(q, nn).linear;
             c.a = Mathf.Lerp(1, Mathf.Clamp01(1 - oc * 0.42f), ao);
-            nor[i] = nn; mm[i] = q; col[i] = c;
+            nor[i] = nn; mm[i] = new Vector4(q.x, q.y, q.z, pulido == null ? 1 : pulido(q)); col[i] = c;
             p[i] = (q - pivote) * Escala;
         });
-        return Armar(nombre, p, nor, col, mm, tris);
+        return Compacta(nombre, p, nor, col, mm, tris);
+    }
+
+    // Vértice de 32 bytes: normales y milímetros en 16 bits. Pesa menos en el archivo y en la memoria del celular.
+    struct Vertice
+    {
+        public Vector3 p; public short nx, ny, nz, nw; public Color32 c; public ushort x, y, z, w;
+    }
+
+    static Mesh Compacta(string nombre, Vector3[] p, Vector3[] nor, Color32[] col, Vector4[] mm, List<int> tris)
+    {
+        var v = new Vertice[p.Length];
+        for (int i = 0; i < v.Length; i++)
+            v[i] = new Vertice
+            {
+                p = p[i], c = col[i],
+                nx = (short)(nor[i].x * 32767), ny = (short)(nor[i].y * 32767), nz = (short)(nor[i].z * 32767),
+                x = Mathf.FloatToHalf(mm[i].x), y = Mathf.FloatToHalf(mm[i].y), z = Mathf.FloatToHalf(mm[i].z), w = Mathf.FloatToHalf(mm[i].w)
+            };
+        var m = new Mesh { name = nombre, indexFormat = p.Length > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+        m.SetVertexBufferParams(v.Length,
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+            new VertexAttributeDescriptor(VertexAttribute.Normal, VertexAttributeFormat.SNorm16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float16, 4));
+        m.SetVertexBufferData(v, 0, 0, v.Length);
+        m.SetTriangles(tris, 0);
+        m.Optimize();
+        m.RecalculateBounds();
+        return m;
     }
 
     static Mesh Armar(string nombre, Vector3[] p, Vector3[] nor, Color32[] col, Vector3[] mm, List<int> tris)
