@@ -63,10 +63,27 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <ui:VisualElement name="ingreso" class="capa centro velo oculto">
+            <ui:VisualElement class="panel ingreso">
+                <ui:VisualElement name="ingreso-dibujo" class="ingreso-dibujo" />
+                <ui:VisualElement class="ingreso-lado">
+                    <ui:Label name="ingreso-paso" class="paso" />
+                    <ui:Label name="ingreso-quien" class="titulo-paso ingreso-quien" />
+                    <ui:Label name="ingreso-guia" class="instruccion ingreso-guia" />
+                    <ui:VisualElement name="ingreso-etapas" />
+                    <ui:VisualElement style="flex-grow: 1;" />
+                    <ui:Label name="ingreso-respuesta" class="ingreso-respuesta" />
+                    <ui:VisualElement name="ingreso-lista" class="cartas" />
+                    <ui:Button name="ingreso-seguir" class="boton principal oculto" text="Comenzar" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
         <ui:VisualElement name="indicaciones" class="capa centro velo oculto">
             <ui:VisualElement class="panel indicaciones">
+                <ui:Label name="indicaciones-paso" class="paso" />
                 <ui:Label name="indicaciones-titulo" class="titulo-paso" />
-                <ui:Label class="instruccion" text="Marca todas las que correspondan. El coágulo protege el hueso y ayuda a rellenar el alvéolo." />
+                <ui:Label class="instruccion" text="Marca todas las que correspondan. Es una cirugía ambulatoria: se va el mismo día." />
                 <ui:VisualElement name="indicaciones-lista" class="indicaciones-lista" />
                 <ui:Button name="entregar" class="boton principal" text="Entregar indicaciones" />
             </ui:VisualElement>

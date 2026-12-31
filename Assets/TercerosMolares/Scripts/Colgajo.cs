@@ -9,7 +9,8 @@ public class Colgajo : MonoBehaviour
     [Tooltip("Dirección hacia la mejilla")]
     public Vector3 haciaMejilla = Vector3.right;
     public float alto = 0.9f;
-    public float anguloMaximo = 105;
+    [Tooltip("Con más de 66 grados la punta empieza a meterse en la mejilla")]
+    public float anguloMaximo = 66;
 
     Mesh malla;
     Vector3[] reposo, normales, p, n;

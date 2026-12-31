@@ -51,6 +51,7 @@
 .aviso-malo { background-color: rgba(140, 34, 42, 0.95); }
 
 .medidor { position: absolute; bottom: 214px; left: 660px; right: 660px; display: none; }
+.medidor-bajo { bottom: 60px; }
 .medidor-visible { display: flex; }
 .medidor-nombre { -unity-text-align: middle-center; font-size: 24px; -unity-font-style: bold; margin-bottom: 8px; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); }
 .medidor-pista { height: 22px; border-radius: 11px; background-color: rgba(8, 24, 31, 0.92); }
@@ -101,17 +102,62 @@
 
 
 /* Indicaciones para el paciente */
-.indicaciones { width: 1400px; padding: 28px 52px; }
-.indicaciones-lista { margin: 12px 0 4px 0; }
-.indicacion { flex-direction: row; align-items: center; min-height: 74px; margin: 4px 0; padding: 7px 22px; border-width: 3px; border-color: rgba(255, 255, 255, 0);
+.indicaciones { width: 1700px; padding: 28px 48px; }
+.indicaciones-lista { margin: 14px 0 6px 0; flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+.indicacion { flex-direction: row; align-items: center; width: 794px; min-height: 104px; margin: 5px 0; padding: 7px 22px; border-width: 3px; border-color: rgba(255, 255, 255, 0);
     border-radius: 12px; background-color: rgb(20, 50, 62); transition: background-color 0.15s; }
 .indicacion:hover { background-color: rgb(31, 74, 90); }
 .casilla { width: 36px; height: 36px; flex-shrink: 0; margin-right: 22px; border-width: 4px; border-color: rgb(158, 184, 193); border-radius: 8px; }
 .indicacion-marcada { background-color: rgb(24, 66, 80); }
 .indicacion-marcada .casilla { background-color: rgb(120, 222, 206); border-color: rgb(120, 222, 206); }
 .indicacion-textos { flex-grow: 1; flex-basis: 0; }
-.indicacion-texto { font-size: 27px; white-space: normal; -unity-text-align: upper-left; color: rgb(236, 244, 246); }
+.indicacion-texto { font-size: 26px; white-space: normal; -unity-text-align: upper-left; color: rgb(236, 244, 246); }
 .indicacion-porque { font-size: 22px; white-space: normal; -unity-text-align: upper-left; color: rgb(190, 209, 216); margin-top: 3px; }
 .indicacion-bien { border-color: rgb(120, 222, 206); }
 .indicacion-mal { border-color: rgb(255, 196, 120); }
 .indicacion-mal .indicacion-porque { color: rgb(255, 196, 120); }
+
+/* Ingreso al pabellón: etapas numeradas arriba, tarjetas para elegir abajo */
+.ingreso { width: 1800px; height: 1020px; padding: 28px; flex-direction: row; }
+.ingreso-dibujo { width: 760px; border-radius: 12px; overflow: hidden; background-color: rgb(46, 84, 97); }
+.ingreso-lado { flex-grow: 1; flex-basis: 0; margin-left: 32px; }
+.ingreso-quien { margin-top: 0; }
+.ingreso-guia { margin-top: 2px; margin-bottom: 10px; }
+#ingreso-etapas { flex-shrink: 0; }
+.etapa { flex-direction: row; align-items: center; height: 112px; margin: 4px 0; padding: 0 14px 0 18px; border-width: 3px; border-color: rgba(255, 255, 255, 0); border-radius: 12px;
+    background-color: rgb(20, 50, 62); opacity: 0.5; transition: opacity 0.25s, background-color 0.25s; }
+.etapa-actual { opacity: 1; background-color: rgb(24, 66, 80); border-color: rgb(120, 222, 206); }
+.etapa-lista { opacity: 1; }
+.etapa-numero { width: 56px; height: 56px; flex-shrink: 0; margin-right: 18px; border-radius: 28px; align-items: center; justify-content: center; background-color: rgb(52, 90, 104); }
+.etapa-cifra { font-size: 32px; -unity-font-style: bold; color: white; margin: 0; padding: 0; }
+.etapa-actual .etapa-numero, .etapa-lista .etapa-numero { background-color: rgb(120, 222, 206); }
+.etapa-actual .etapa-cifra, .etapa-lista .etapa-cifra { color: rgb(13, 36, 46); }
+.etapa-textos { flex-grow: 1; flex-basis: 0; margin-right: 8px; }
+.etapa-titulo { font-size: 28px; -unity-font-style: bold; color: rgb(236, 244, 246); margin: 0; padding: 0; }
+.etapa-porque { font-size: 23px; white-space: normal; color: rgb(190, 209, 216); margin: 3px 0 0 0; padding: 0; }
+.hueco { width: 92px; height: 92px; flex-shrink: 0; margin-left: 10px; border-width: 3px; border-color: rgba(158, 184, 193, 0.45); border-radius: 12px; background-color: rgba(8, 26, 34, 0.55); }
+.hueco-lleno { border-color: rgb(120, 222, 206); background-color: rgb(16, 46, 58); }
+.hueco-imagen { position: absolute; left: 5px; right: 5px; top: 5px; bottom: 5px; -unity-background-scale-mode: scale-to-fit; transition: scale 0.28s ease-out-back; }
+.chica { scale: 0.2 0.2; }
+.hueco-orden { position: absolute; right: -8px; top: -8px; width: 32px; height: 32px; border-radius: 16px; background-color: rgb(120, 222, 206); align-items: center; justify-content: center; }
+.hueco-cifra { font-size: 20px; -unity-font-style: bold; color: rgb(13, 36, 46); margin: 0; padding: 0; }
+.ingreso-respuesta { font-size: 26px; -unity-font-style: bold; white-space: normal; color: rgb(236, 244, 246); min-height: 72px; -unity-text-align: middle-left; margin: 6px 4px; }
+.dicho-bien { color: rgb(120, 222, 206); }
+.dicho-mal { color: rgb(255, 196, 120); }
+.cartas { flex-direction: row; flex-wrap: wrap; justify-content: space-between; flex-shrink: 0; }
+.carta { width: 314px; height: 116px; margin: 5px 0; padding: 6px 10px; flex-direction: row; align-items: center; border-width: 3px; border-color: rgba(255, 255, 255, 0.12);
+    border-radius: 14px; background-color: rgb(31, 74, 90); overflow: hidden; transition: background-color 0.2s, border-color 0.2s, opacity 0.2s; }
+.carta:hover { background-color: rgb(43, 95, 114); }
+.carta-pista { border-color: rgb(255, 214, 140); background-color: rgb(52, 104, 123); }
+.carta-usada { opacity: 0.12; }
+.carta-imagen { width: 98px; height: 98px; flex-shrink: 0; margin-right: 12px; -unity-background-scale-mode: scale-to-fit; }
+.carta-textos { flex-grow: 1; flex-basis: 0; }
+.carta-nombre { font-size: 26px; white-space: normal; -unity-text-align: middle-left; color: rgb(236, 244, 246); margin: 0; padding: 0; }
+.carta-modo { font-size: 20px; -unity-text-align: middle-left; color: rgb(120, 222, 206); margin: 0; padding: 0; }
+.prenda-avance { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background-color: rgba(120, 222, 206, 0.35); }
+.figura-capa { transition: translate 0.3s ease-out, opacity 0.2s; }
+.prenda-llega { translate: 0 -4%; opacity: 0; }
+.letreros { position: absolute; left: 0; right: 0; bottom: 12px; flex-direction: row; justify-content: space-between; padding: 0 14px; }
+.letrero { width: 350px; min-height: 92px; padding: 8px 14px; border-radius: 10px; background-color: rgba(13, 36, 46, 0.86); align-items: center; justify-content: center; }
+.letrero-quien { font-size: 26px; -unity-font-style: bold; color: rgb(120, 222, 206); margin: 0; padding: 0; }
+.letrero-que { font-size: 20px; white-space: normal; -unity-text-align: middle-center; color: rgb(236, 244, 246); margin: 2px 0 0 0; padding: 0; }

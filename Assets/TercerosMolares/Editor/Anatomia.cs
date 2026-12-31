@@ -312,15 +312,19 @@ public static class Anatomia
             if (d > 0) return -1;
             float t = Mathf.Clamp01(q.y / h);
             if (q.y > 0 && d > -(0.05f + 1.85f * Paso(0, 0.75f, t))) return 2.3f;
-            float pulpa = Elipsoide(q - new Vector3(0, h * 0.18f, 0), new Vector3(md * 0.24f, h * 0.19f, bl * 0.22f));
+            float pulpa = Elipsoide(q - new Vector3(0, h * 0.10f, 0), new Vector3(md * 0.23f, h * 0.15f, bl * 0.22f));
             if (tipo == Tipo.Molar)
             {
                 var c = new Vector3(q.x - Curva(q.y), q.y, q.z);
-                pulpa = Mathf.Min(pulpa, Capsula(c, new Vector3(-0.22f * md, 1, 0), new Vector3(-0.21f * md, -raiz, 0), 0.75f, 0.2f));
-                pulpa = Mathf.Min(pulpa, Capsula(c, new Vector3(0.22f * md, 1, 0), new Vector3(0.20f * md, -raiz, 0), 0.75f, 0.2f));
+                // cuernos hacia las cúspides y un conducto por raíz, unidos a la cámara
+                foreach (int l in new[] { -1, 1 })
+                {
+                    pulpa = Min(pulpa, Capsula(q, new Vector3(l * 0.15f * md, h * 0.12f, 0), new Vector3(l * 0.21f * md, h * 0.40f, 0), 0.8f, 0.25f), 0.8f);
+                    pulpa = Min(pulpa, Capsula(c, new Vector3(l * 0.17f * md, 0.3f, 0), new Vector3(l * 0.21f * md, -raiz, 0), 0.85f, 0.2f), 0.9f);
+                }
             }
             else pulpa = Mathf.Min(pulpa, Capsula(q, new Vector3(0, 1, 0), new Vector3(0.5f, -raiz, 0), 0.8f, 0.2f));
-            return pulpa < 0 ? 0.35f : 1.15f;
+            return pulpa < 0 ? 0.2f : 1.15f;
         }
 
         public Color Color(Vector3 p, Vector3 n)
@@ -408,6 +412,8 @@ public static class Anatomia
     }
 
     // ---------- Encía ----------
+    /// <summary>Cuánto sube la encía detrás de la última muela.</summary>
+    public const float Rama = 2.5f;
     public static float Reborde(Arco arco, Vector3 p, float rama)
     {
         var su = arco.SU(p);
@@ -433,15 +439,20 @@ public static class Anatomia
             else d = Min(d, Max(tercero.Dist(p) - 1.5f, p.y - cubre, 2.2f), 4.5f);
         }
         // la encía se funde con la mucosa de alrededor en vez de chocar con ella
-        if (arco == Inferior) d = Min(d, Mathf.Max(Mucosa(p) + 1.2f, d - 7), 7);
+        if (arco == Inferior)
+        {
+            // misma superficie que la mucosa: en el borde del territorio una se hunde bajo la otra y no se nota la unión
+            float reborde = Reborde(arco, p, rama);
+            d = Max(Min(d, MucosaTotal(p), 5), reborde - 5, 0.5f) + Hundido(p);
+        }
         d += 0.16f * Ruido(p * 0.45f);
         return d;
     }
 
     // ---------- Terceros molares de cada caso ----------
     public static Diente TerceroErupcionado() => Crear(Inferior, Tipo.Molar, 59.4f, 10.2f, 9.6f, 6.8f, 10.5f, 4, -0.3f);
-    public static Diente TerceroSemi() => Crear(Inferior, Tipo.Molar, 64.2f, 10.2f, 9.4f, 6.8f, 10.5f, 42, -5.4f);
-    public static Diente TerceroIncluido() => Crear(Inferior, Tipo.Molar, 68.5f, 10.2f, 9.4f, 6.8f, 10.5f, 82, -12.5f);
+    public static Diente TerceroSemi() => Crear(Inferior, Tipo.Molar, 61.0f, 10.2f, 9.4f, 6.8f, 10.5f, 42, -5.4f);
+    public static Diente TerceroIncluido() => Crear(Inferior, Tipo.Molar, 60.5f, 10.2f, 9.4f, 6.8f, 10.5f, 82, -12.5f);
 
     // ---------- Colgajo ----------
     /// <summary>Zona que se levanta: negativo dentro.</summary>
@@ -453,6 +464,16 @@ public static class Anatomia
         d = Max(d, -(su.y - LineaCorte(su.x)), 0.8f);
         return Max(d, -(p.y + 8.5f), 1.5f);
     }
+    /// <summary>Borde del otro lado del corte, que se separa hacia la lengua.</summary>
+    public static float ZonaLingual(Vector3 p)
+    {
+        var su = Inferior.SU(p);
+        float linea = LineaCorte(su.x), d = Mathf.Max(55.5f - su.x, su.x - 69.5f);
+        d = Max(d, su.y - linea, 0.8f);
+        d = Max(d, linea - AnchoLingual - su.y, 3.2f);
+        return Max(d, -(p.y + 5), 1);
+    }
+    public const float AnchoLingual = 4.2f;
     /// <summary>Por dónde pasa el corte sobre la cresta.</summary>
     public static float LineaCorte(float s) => -1.5f - 0.05f * (s - 60);
     public const float GrosorColgajo = 1.6f;
@@ -461,42 +482,119 @@ public static class Anatomia
     {
         float d = encia(p) + GrosorColgajo + 0.25f;
         var su = Inferior.SU(p);
-        d = Max(d, p.y - cresta - 8 * Paso(66, 92, su.x), 1.6f);
+        d = Max(d, p.y - cresta - Rama * Paso(66, 92, su.x), 1.6f);
         d += 0.12f * Ruido(p * 1.1f);
         return tercero == null ? d : Max(d, -(tercero.Dist(p) - 0.3f), 0.3f);
     }
 
     // ---------- Boca ----------
     static readonly Vector3 CentroBoca = new Vector3(0, 18, 32);
-    const float Bisagra = 20 * Mathf.Deg2Rad;
+    /// <summary>Grados que está abierta la boca, y los que quedan al morder la gasa.</summary>
+    public const float Apertura = 20, Mordida = 3.2f;
+    /// <summary>Articulación de la mandíbula.</summary>
+    public static readonly Vector3 Articulacion = new Vector3(0, 15, 98);
 
-    public static Vector3 ASuperior(Vector3 p)
+    public static Vector3 ASuperior(Vector3 p, float grados = Apertura)
     {
         // gira alrededor de la articulación y voltea, para reutilizar las formas de abajo
         float y = p.y - 15, z = p.z - 98;
-        float c = Mathf.Cos(Bisagra), s = Mathf.Sin(Bisagra);
+        float c = Mathf.Cos(grados * Mathf.Deg2Rad), s = Mathf.Sin(grados * Mathf.Deg2Rad);
         return new Vector3(p.x, -(y * c + z * s), -y * s + z * c + 98);
     }
 
-    static float Cavidad(Vector3 p)
+    public static float Cavidad(Vector3 p)
     {
         float d = Elipsoide(p - CentroBoca, new Vector3(41, 40, 64));
         d = Min(d, Elipsoide(p - new Vector3(33, 6, 40), new Vector3(17, 20, 30)), 8);
         d = Min(d, Elipsoide(p - new Vector3(0, 19, 0), new Vector3(47, 34, 20)), 6);
-        return Min(d, (p - new Vector3(0, 10, 88)).magnitude - 17, 10);
+        return Min(d, Elipsoide(p - new Vector3(0, 13, 91), new Vector3(21, 25, 14)), 7); // faringe
     }
 
-    public static float Mucosa(Vector3 p)
+    static readonly Vector3 PliegueAbajo = Inferior.Punto(84, -1, -4), PliegueArriba = Inferior.Punto(85, -1, 34);
+    /// <summary>Mejillas, piso y fondo, sin los arcos de la garganta.</summary>
+    static float Paredes(Vector3 p)
     {
         float c = Cavidad(p);
-        c += 0.7f * Ruido(p * 0.12f) + 0.25f * Ruido(p * 0.4f);
+        c += 1.2f * Ruido(p * 0.075f) + 0.6f * Ruido(p * 0.15f) + 0.25f * Ruido(p * 0.4f);
+        // paladar duro: rafe al medio y arrugas detrás de los incisivos
+        float techo = Paso(33, 42, p.y);
+        if (techo > 0)
+        {
+            float ax = Mathf.Abs(p.x), arrugas = Paso(6, 11, p.z) * (1 - Paso(26, 36, p.z)) * Paso(1, 4, ax) * (1 - Paso(13, 21, ax));
+            c += techo * (0.8f * arrugas * Mathf.Sin((p.z - 0.22f * ax + 1.4f * Ruido(p * 0.13f)) * 1.45f) + 0.6f * Mathf.Exp(-p.x * p.x / 2.5f) * (1 - Paso(60, 74, p.z)));
+        }
         float d = Max(-c, c - 4, 1);
         d = Max(d, -(p.z + 7.5f - 0.0062f * p.x * p.x), 1.5f);
-        // paladar blando, úvula y pilares
-        float velo = Capsula(p, new Vector3(0, 34, 80), new Vector3(0, 19, 85), 5.5f, 2.6f);
-        velo = Min(velo, Capsula(p, new Vector3(-3, 37, 82), new Vector3(-27, 8, 86), 7, 6), 9);
-        velo = Min(velo, Capsula(p, new Vector3(3, 37, 82), new Vector3(27, 8, 86), 7, 6), 9);
-        return Min(d, velo, 10);
+        // adelante no puede salirse de los labios
+        float e = Mathf.Sqrt(Cuadrado(p.x / 35) + Cuadrado((p.y - 20) / 32));
+        d = Max(d, (e - 1) * 32 - 2.2f * Mathf.Max(0, p.z + 6), 1.5f);
+        return d;
+    }
+
+    /// <summary>Cuánto se mete la encía bajo la mucosa fuera de su territorio.</summary>
+    public static float Hundido(Vector3 p) => 3.5f * Mathf.Max(0, 0.5f - Territorio(p));
+    /// <summary>1 donde manda la encía, 0 donde manda la mucosa.</summary>
+    public static float Territorio(Vector3 p) =>
+        (1 - Paso(0.5f, 6.5f, Reborde(Inferior, p, Rama))) * (1 - Paso(70, 82, Mathf.Abs(Inferior.SU(p).x)));
+
+    /// <summary>Detrás, el hueso se ensancha: la encía baja en rampa hacia la mejilla y hacia el piso de la boca.</summary>
+    static float Falda(Vector3 p)
+    {
+        var su = Inferior.SU(p);
+        float a = Mathf.Abs(su.x), y = p.y - Rama * Paso(66, 92, a);
+        float medio = 5 + 1.15f * Mathf.Max(0, -y - 1.5f);
+        return Max((Mathf.Abs(su.y) - medio) * 0.65f, y + 0.8f, 3) + 6 * (1 - Paso(46, 66, a)) + 1.5f * Mathf.Max(0, 50 - a) + 0.35f * Ruido(p * 0.22f);
+    }
+    public static float MucosaTotal(Vector3 p) => Min(MucosaConPliegue(p), Falda(p), 9);
+    /// <summary>Encía y mucosa juntas, sin dientes. Sirve para que las dos mallas reciban la misma sombra.</summary>
+    public static float Tejidos(Vector3 p) => Min(Reborde(Inferior, p, Rama), MucosaTotal(p), 5);
+    /// <summary>La malla de la mucosa se hunde donde la tapa la encía.</summary>
+    public static float MucosaVisible(Vector3 p) =>
+        Mathf.Max(Tejidos(p) + 7 * Paso(0.5f, 1, Territorio(p)) + 3.5f * Mathf.Max(0, Territorio(p) - 0.5f), -(Reborde(Inferior, p, Rama) + 1.5f));
+
+    /// <summary>La mucosa con el pliegue que baja desde detrás de la última muela de arriba hasta la de abajo.</summary>
+    public static float MucosaConPliegue(Vector3 p) =>
+        Min(Mucosa(p), Pliegue(new Vector3(Mathf.Abs(p.x), p.y, p.z)), 11);
+    /// <summary>Cordón curvo: sale de la encía, se mete hacia la garganta y vuelve hacia fuera al llegar arriba.</summary>
+    static float Pliegue(Vector3 p)
+    {
+        float t = Mathf.Clamp01((p.y - PliegueAbajo.y) / (PliegueArriba.y - PliegueAbajo.y));
+        var eje = Vector3.Lerp(PliegueAbajo, PliegueArriba, t);
+        eje.x += -4.5f * Mathf.Sin(t * Mathf.PI) + 5 * t * t;
+        eje.z += 5 * Mathf.Sin(t * Mathf.PI) - 7 * t * t;
+        float radio = Mathf.Lerp(8.5f, 1.2f, Paso(0, 0.55f, t));
+        return ((p - eje).magnitude - radio) * 0.85f + 0.5f * Ruido(p * 0.2f);
+    }
+    public static float Mucosa(Vector3 p)
+    {
+        float d = Paredes(p);
+        // paladar blando: dos arcos a cada lado, uno detrás del otro, y la úvula al centro
+        d = Min(d, Arcada(p, 21.5f, 31, 80, 1.5f, 0.017f), 8);
+        d = Min(d, Arcada(p, 15, 28, 88, 1.2f, 0.012f), 7);
+        float uvula = Min(Capsula(p, new Vector3(0, 33, 79), new Vector3(0, 23, 80.5f), 4.2f, 2.7f), (p - new Vector3(0, 20.5f, 81)).magnitude - 3.3f, 3);
+        d = Min(d, uvula, 7);
+        // amígdalas: metidas entre los dos arcos, apenas asoman
+        var t = new Vector3(Mathf.Abs(p.x) - 19.5f, p.y - 13, p.z - 79.5f);
+        float amigdala = Elipsoide(t, new Vector3(3.6f, 7.5f, 3)) + 0.45f * Mathf.Abs(Ruido(p * 0.7f)) + 0.2f * Ruido(p * 1.6f);
+        return Min(d, amigdala, 1.6f);
+    }
+
+    /// <summary>Cortina del paladar con el borde de abajo en forma de arco.</summary>
+    static float Arcada(Vector3 p, float ancho, float alto, float z, float borde, float curva)
+    {
+        const float Centro = 13;
+        // óvalo: los pilares se abren al medio y se cierran hacia la lengua; el borde ondula un poco
+        float ax = Mathf.Abs(p.x + 0.9f * Ruido(new Vector3(p.x * 0.05f, p.y * 0.13f, z)));
+        float b = p.y > Centro ? alto - Centro : 21;
+        float x = ax / ancho, y = Mathf.Abs(p.y - Centro) / b;
+        float e = Mathf.Pow(Mathf.Pow(x, 2.15f) + Mathf.Pow(y, 2.15f), 1 / 2.15f);
+        float hueco = (e - 1) * Mathf.Lerp(ancho, b, y / (x + y + 0.001f)) * 0.9f;
+        // el velo es una bóveda: arriba y a los lados viene hacia delante
+        float sube = Mathf.Clamp(p.y - alto + 9, 0, 21);
+        float dz = (p.z - (z - 0.045f * sube * sube - curva * Mathf.Min(ax * ax, 900))) * 0.8f;
+        float grosor = borde + 0.05f * Mathf.Clamp(hueco, 0, 20);
+        float filo = Mathf.Sqrt(hueco * hueco + dz * dz) - borde;
+        return Min(filo, Mathf.Max(-hueco, Mathf.Abs(dz) - grosor * 0.8f), 1.5f);
     }
 
     public static float Lengua(Vector3 p)
@@ -504,33 +602,91 @@ public static class Anatomia
         var q = p - new Vector3(-6.5f, -4, 47);
         q = Quaternion.Euler(7, 0, 7) * q;
         float d = Elipsoide(q, new Vector3(16.5f, 12.5f, 38));
-        d += 1.5f * Mathf.Exp(-q.x * q.x / 3.5f) * Paso(0, 6, q.y);
-        d += 0.35f * Ruido(p * 0.35f) + 0.13f * Ruido(p * 1.5f);
+        d += 0.9f * Mathf.Exp(-q.x * q.x / 7) * Paso(0, 6, q.y);
+        d += 0.40f * Ruido(p * 0.22f) + 0.05f * Ruido(p * 1.5f);
         return d;
     }
 
-    /// <summary>Labios y piel visible dentro del campo estéril.</summary>
-    public static float Labios(Vector3 p)
+    // ---------- Labios ----------
+    /// <summary>A la altura de las comisuras.</summary>
+    public static readonly Vector3 CentroLabios = new Vector3(0, 20, -9);
+
+    /// <summary>r = distancia al borde de la abertura, hacia fuera; ancho = lo que mide el rojo del labio ahí.</summary>
+    static void Contorno(Vector3 p, out float r, out float ancho, out float z, out float ang)
     {
-        const float A = 40, B = 28;
-        var q = p - new Vector3(0, 19, -9);
-        q.z -= 0.006f * q.x * q.x;
-        float ang = Mathf.Atan2(q.y / B, q.x / A);
-        float e = new Vector2(q.x / A, q.y / B).magnitude;
-        float r = (e - 1) * Mathf.Lerp(B, A, Mathf.Abs(Mathf.Cos(ang)));
-        float grosor = 1.7f + 2.5f * Mathf.Pow(Mathf.Abs(Mathf.Sin(ang)), 1.3f);
-        if (q.y > 0) grosor -= 0.9f * Mathf.Exp(-q.x * q.x / 12);
-        float labio = new Vector2((r - grosor) * 0.85f, q.z * 0.8f).magnitude - grosor;
-        labio += (0.14f * Ruido(new Vector3(ang * 26, r * 0.12f, 3)) + 0.07f * Ruido(new Vector3(ang * 60, r * 0.3f, 7))) * Paso(9, 3, r);
-        float piel = Mathf.Max(Mathf.Abs(q.z + 0.5f - 0.004f * Mathf.Max(0, r - 9) * r) - 2, grosor * 1.5f - r);
-        return Min(labio, piel, 5);
+        var q = p - CentroLabios;
+        // la comisura izquierda queda estirada por el separador
+        float a = q.x > 0 ? 30 : 26, b = q.y > 0 ? 30 : 23;
+        float x = q.x / a, y = q.y / b, e = Mathf.Sqrt(x * x + y * y) + 1e-5f;
+        ang = Mathf.Atan2(y, x);
+        float sen = Mathf.Abs(y) / e;
+        r = (e - 1) * Mathf.Lerp(a, b, sen);
+        // abierto se estira: delgado en las comisuras y más lleno al centro
+        ancho = 2.6f + (q.y > 0 ? 5.6f : 6.6f) * Mathf.Pow(sen, 1.4f);
+        if (q.y > 0) ancho += 0.9f * Mathf.Exp(-Cuadrado(Mathf.Abs(q.x) - 4.5f) / 8) - 0.5f * Mathf.Exp(-q.x * q.x / 5);
+        // la cara es curva: las comisuras quedan más atrás
+        z = q.z - 9 * (1 - Mathf.Exp(-q.x * q.x / 900));
     }
-    public static float Bermellon(Vector3 p)
+    static float Cuadrado(float x) => x * x;
+    /// <summary>Pliegues finos que cruzan el labio, de 0 a 1.</summary>
+    static float Pliegues(float ang, float r) => Mathf.Max(
+        Mathf.Pow(1 - Mathf.Abs(Ruido(new Vector3(ang * 15, r * 0.10f, 3))), 7),
+        0.6f * Mathf.Pow(1 - Mathf.Abs(Ruido(new Vector3(ang * 27, r * 0.16f, 9))), 6));
+    static float Fondo(float ancho) => 1.2f + 0.17f * ancho;
+
+    /// <summary>Rojo del labio.</summary>
+    public static float Labio(Vector3 p)
     {
-        var q = p - new Vector3(0, 19, -9);
-        float ang = Mathf.Atan2(q.y / 28, q.x / 40);
-        float g = 1.7f + 2.5f * Mathf.Pow(Mathf.Abs(Mathf.Sin(ang)), 1.3f);
-        float r = (new Vector2(q.x / 40, q.y / 28).magnitude - 1) * Mathf.Lerp(28, 40, Mathf.Abs(q.x) / Mathf.Max(1, new Vector2(q.x, q.y * 1.43f).magnitude));
-        return Paso(1.9f * g + 1.2f, 1.9f * g - 0.4f, r + 0.5f * Ruido(p * 0.5f));
+        Contorno(p, out float r, out float w, out float z, out float ang);
+        if (r > 25 || z > 25) return Mathf.Max(r - 12, z - 12);
+        float h = w * 0.5f, f = Fondo(w), x = (r - h) / h, y = z / f;
+        float d = (Mathf.Sqrt(x * x + y * y) - 1) * Mathf.Min(h, f);
+        float centro = Mathf.Clamp01(1 - x * x);
+        return d + 0.09f * Pliegues(ang, r) * centro + 0.05f * Ruido(p * 0.35f);
+    }
+
+    /// <summary>Piel alrededor de la boca: surco sobre el labio, pliegues de las mejillas y mentón.</summary>
+    public static float Piel(Vector3 p)
+    {
+        Contorno(p, out float r, out float w, out float z, out _);
+        var q = p - CentroLabios;
+        float frente = FrentePiel(p, q, r, w, Mathf.Abs(q.x), 1);
+        float hoja = Mathf.Abs(z - frente - 1.5f) - 1.5f;
+        // termina debajo de la tela
+        float tela = (Mathf.Sqrt(Cuadrado(p.x / 56) + Cuadrado((p.y - 22) / 54)) - 1) * 54;
+        return Mathf.Max(Max(hoja, w * 0.55f - r, 1), tela);
+    }
+    /// <summary>Relieve de la piel hacia el frente.</summary>
+    static float FrentePiel(Vector3 p, Vector3 q, float r, float w, float ax, float mejilla)
+    {
+        float fuera = Mathf.Max(0, r - w);
+        float frente = -0.68f * Fondo(w) * Mathf.Exp(-fuera / 9) - 0.12f * Mathf.Exp(-Cuadrado((r - w - 0.8f) / 1.0f));
+        float sobre = Paso(20, 30, q.y) * Paso(0.3f, 4, r - w);
+        frente += sobre * (0.8f * Mathf.Exp(-q.x * q.x / 7) - 0.7f * Mathf.Exp(-Cuadrado(ax - 4.8f) / 3.5f));
+        frente += 1.8f * Mathf.Exp(-Cuadrado(q.y + 35 - 0.012f * q.x * q.x) / 16) * Mathf.Exp(-q.x * q.x / 420);
+        frente -= 2.6f * Mathf.Exp(-Cuadrado(q.y + 47) / 90) * Mathf.Exp(-q.x * q.x / 500);
+        float surco = ax - (41 - 0.42f * Mathf.Max(0, q.y - 4) - (q.x < 0 ? 4 : 0));
+        frente += mejilla * Paso(-14, 4, q.y) * (1.3f * Mathf.Exp(-surco * surco / 5) - 1.5f * Mathf.Exp(-Cuadrado(surco - 6) / 40));
+        return frente + 0.12f * Ruido(p * 0.25f);
+    }
+
+    public static float Labios(Vector3 p) => Mathf.Min(Labio(p), Piel(p));
+
+    public static Color ColorLabio(Vector3 p)
+    {
+        Contorno(p, out float r, out float w, out _, out float ang);
+        var c = Color.Lerp(new Color(0.68f, 0.34f, 0.34f), new Color(0.72f, 0.47f, 0.46f), Paso(-0.3f, 2.2f, r));
+        c = Color.Lerp(c, new Color(0.74f, 0.52f, 0.45f), Paso(w - 2.2f, w + 0.2f, r) * 0.8f);
+        c *= 1 - 0.13f * Pliegues(ang, r) + 0.06f * Fbm(p * 0.4f);
+        return c;
+    }
+    public static Color ColorPiel(Vector3 p)
+    {
+        Contorno(p, out float r, out float w, out _, out _);
+        var piel = new Color(0.745f, 0.555f, 0.455f);
+        // más rosada cerca de la boca, con un filo claro justo en el borde
+        var c = Color.Lerp(new Color(0.73f, 0.47f, 0.405f), piel, Paso(0, 9, r - w));
+        c = Color.Lerp(c, new Color(0.80f, 0.61f, 0.52f), 0.5f * Mathf.Exp(-Cuadrado((r - w - 1.2f) / 0.8f)));
+        return c * (1 + 0.06f * Fbm(p * 0.16f) + 0.05f * Fbm(p * 0.8f));
     }
 }

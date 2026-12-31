@@ -5,7 +5,7 @@ using UnityEngine.UIElements;
 
 /// <summary>Conecta el juego con los textos y botones de Interfaz/Cirugia.uxml.</summary>
 [RequireComponent(typeof(UIDocument))]
-public class InterfazCirugia : MonoBehaviour
+public partial class InterfazCirugia : MonoBehaviour
 {
     VisualElement raiz, hud, menu, indicaciones, radiografia, resultado, avance, medidor, zona, aguja, bandeja, pacientes, estrellas;
     Label paso, paciente, titulo, instruccion, pulso, comodidad, precision, tiempo, aviso, medidorNombre;
@@ -32,6 +32,7 @@ public class InterfazCirugia : MonoBehaviour
         hud = raiz.Q("hud"); menu = raiz.Q("menu"); radiografia = raiz.Q("radiografia"); resultado = raiz.Q("resultado");
         avance = raiz.Q("avance"); medidor = raiz.Q("medidor"); zona = raiz.Q("medidor-zona"); aguja = raiz.Q("medidor-aguja");
         indicaciones = raiz.Q("indicaciones");
+        PrepararIngreso();
         raiz.Q<Button>("entregar").clicked += Entregar;
         bandeja = raiz.Q("bandeja"); pacientes = raiz.Q("pacientes"); estrellas = raiz.Q("estrellas");
         paso = raiz.Q<Label>("paso"); paciente = raiz.Q<Label>("paciente"); titulo = raiz.Q<Label>("titulo");
@@ -58,13 +59,14 @@ public class InterfazCirugia : MonoBehaviour
     void Pantalla(VisualElement cual)
     {
         Ver(hud, cual == hud); Ver(menu, cual == menu); Ver(radiografia, cual == radiografia); Ver(resultado, cual == resultado);
-        Ver(indicaciones, cual == indicaciones);
+        Ver(indicaciones, cual == indicaciones); Ver(ingreso, cual == ingreso);
         aviso.RemoveFromClassList("aviso-visible");
     }
 
     void Update()
     {
         if (finAviso > 0 && Time.time > finAviso) { finAviso = 0; aviso.RemoveFromClassList("aviso-visible"); }
+        AvanzarLavado();
     }
 
     /// <summary>¿El cursor está sobre un botón? Posición en píxeles de pantalla.</summary>
@@ -118,7 +120,7 @@ public class InterfazCirugia : MonoBehaviour
     /// <summary>Muestra el gesto de tocar un instrumento de la bandeja.</summary>
     public void GuiarInstrumento(int cual)
     {
-        if (cual >= botones.Length) return;
+        if (cual >= botones.Length || botones[cual] == null) return;
         var b = botones[cual].worldBound;
         guia.Animar(true, Gesto.Pulsar, new[] { new Vector2(b.center.x, b.yMin + b.height * 0.3f) }, dedos, 0);
     }
@@ -188,29 +190,48 @@ public class InterfazCirugia : MonoBehaviour
     public void MostrarCirugia(CasoClinico caso, Herramienta[] herramientas)
     {
         paciente.text = caso.paciente + " · Cirugía";
-        bandeja.Clear();
-        botones = new Button[herramientas.Length];
-        for (int i = 0; i < herramientas.Length; i++)
-        {
-            int indice = i;
-            var b = new Button(() => AlElegirHerramienta?.Invoke(indice)) { focusable = false };
-            b.AddToClassList("herramienta");
-            b.Add(Texto(((i + 1) % 10).ToString(), "herramienta-numero"));
-            var icono = new VisualElement { pickingMode = PickingMode.Ignore };
-            icono.AddToClassList("herramienta-icono");
-            icono.style.backgroundImage = new StyleBackground(herramientas[i].icono);
-            b.Add(icono);
-            b.Add(Texto(herramientas[i].nombre, "herramienta-nombre"));
-            bandeja.Add(b);
-            botones[i] = b;
-        }
+        todas = herramientas;
+        MostrarBandeja(new Instrumento[0]);
         OcultarMedidor();
         Pantalla(hud);
     }
 
+    Herramienta[] todas;
+    Instrumento[] enBandeja = Array.Empty<Instrumento>();
+    /// <summary>Instrumento que ocupa un lugar de la bandeja, o -1.</summary>
+    public int EnBandeja(int lugar) => lugar < enBandeja.Length ? (int)enBandeja[lugar] : -1;
+
+    /// <summary>Deja a mano solo estos instrumentos. Los botones se guardan según el instrumento, no según su lugar.</summary>
+    public void MostrarBandeja(Instrumento[] cuales)
+    {
+        enBandeja = cuales;
+        bandeja.Clear();
+        botones = new Button[todas.Length];
+        for (int n = 0; n < cuales.Length; n++)
+        {
+            int indice = (int)cuales[n], i = indice;
+            var b = new Button(() => AlElegirHerramienta?.Invoke(indice)) { focusable = false };
+            b.AddToClassList("herramienta");
+            b.Add(Texto((n + 1).ToString(), "herramienta-numero"));
+            var icono = new VisualElement { pickingMode = PickingMode.Ignore };
+            icono.AddToClassList("herramienta-icono");
+            icono.style.backgroundImage = new StyleBackground(todas[i].icono);
+            b.Add(icono);
+            b.Add(Texto(todas[i].nombre, "herramienta-nombre"));
+            bandeja.Add(b);
+            botones[i] = b;
+        }
+    }
+
+    /// <summary>Durante la preparación la cámara está fija, así que se oculta su ayuda.</summary>
+    /// <summary>Con el paciente de frente no hay bandeja: la barra baja para no tapar la cara.</summary>
+    public void EnBox(bool si) => raiz.Q(className: "medidor").EnableInClassList("medidor-bajo", si);
+
+    public void Preparando(bool si) => Ver(raiz.Q("camara"), !si);
+
     public void MarcarHerramienta(int cual)
     {
-        for (int i = 0; i < botones.Length; i++) botones[i].EnableInClassList("herramienta-activa", i == cual);
+        for (int i = 0; i < botones.Length; i++) botones[i]?.EnableInClassList("herramienta-activa", i == cual);
     }
 
     public void Paso(int numero, int total, string nombre)
@@ -254,27 +275,36 @@ public class InterfazCirugia : MonoBehaviour
 
     // ---------- Indicaciones ----------
     // Para cambiar una indicación basta con editar esta lista.
+    // "Solo con puntos" son las que no aplican si no hubo sutura.
     static readonly (string texto, bool correcta, string porque)[] Lista =
     {
         ("Morder la gasa unos 30 minutos y repetir si sigue sangrando", true, "La presión frena el sangrado mientras se forma el coágulo."),
+        ("Aplicar frío local en la mejilla durante el primer día", true, "Ayuda a que se hinche menos."),
         ("Tomar líquidos con bombilla", false, "La succión puede sacar el coágulo de su lugar."),
         ("Comer blando y evitar lo muy caliente", true, "Así no se golpea la herida ni vuelve a sangrar."),
         ("Enjuagarse con fuerza hoy mismo para limpiar la herida", false, "El primer día puede arrastrar el coágulo. Después, enjuagues suaves."),
+        ("Tomar los analgésicos y antiinflamatorios como se indicaron", true, "Controlan el dolor y la inflamación de los primeros días."),
+        ("Desde mañana, colutorio suave de clorhexidina al 0,12\u00A0%", true, "Mantiene limpia la herida sin arrastrar el coágulo."),
         ("No fumar en los próximos días", true, "Fumar aumenta el riesgo de alveolitis seca y retrasa la cicatrización."),
-        ("Volver si el dolor aumenta entre el día 3 y el 5, o si hay mal sabor", true, "Puede ser alveolitis seca: el coágulo se perdió y el hueso quedó expuesto.")
+        ("Volver si el dolor aumenta entre el día 3 y el 5, o si hay mal sabor", true, "Puede ser alveolitis seca: el coágulo se perdió y el hueso quedó expuesto."),
+        ("Volver a los 10 días para retirar los puntos de seda", true, "La seda no se reabsorbe, así que hay que retirarla.")
     };
     readonly System.Collections.Generic.List<Button> filas = new System.Collections.Generic.List<Button>();
     readonly bool[] marcadas = new bool[Lista.Length];
     bool entregadas;
 
-    public void MostrarIndicaciones(CasoClinico caso)
+    int cuantasIndicaciones;
+    public void MostrarIndicaciones(CasoClinico caso, int numero, int total)
     {
-        raiz.Q<Label>("indicaciones-titulo").text = "¿Qué le indicas a " + caso.paciente + " para cuidar el coágulo?";
+        // la última es la de los puntos: sin sutura no se pregunta
+        cuantasIndicaciones = caso.compleja ? Lista.Length : Lista.Length - 1;
+        raiz.Q<Label>("indicaciones-paso").text = "Paso " + numero + " de " + total + " · Indicaciones y alta";
+        raiz.Q<Label>("indicaciones-titulo").text = "¿Qué le indicas a " + caso.paciente + " para volver a casa?";
         var lista = raiz.Q("indicaciones-lista");
         lista.Clear();
         filas.Clear();
         entregadas = false;
-        for (int i = 0; i < Lista.Length; i++)
+        for (int i = 0; i < cuantasIndicaciones; i++)
         {
             int indice = i;
             marcadas[i] = false;
@@ -318,10 +348,10 @@ public class InterfazCirugia : MonoBehaviour
     {
         if (entregadas) { AlIndicar?.Invoke(0); return; }
         int errores = 0;
-        for (int i = 0; i < Lista.Length; i++) if (marcadas[i] != Lista[i].correcta) errores++;
-        for (int i = 0; i < Lista.Length; i++) Revisar(i, errores == 0 || marcadas[i] != Lista[i].correcta);
+        for (int i = 0; i < cuantasIndicaciones; i++) if (marcadas[i] != Lista[i].correcta) errores++;
+        for (int i = 0; i < cuantasIndicaciones; i++) Revisar(i, errores == 0 || marcadas[i] != Lista[i].correcta);
         entregadas = errores == 0;
-        raiz.Q<Button>("entregar").text = entregadas ? "Ver resultado" : "Corregir y entregar";
+        raiz.Q<Button>("entregar").text = entregadas ? "Explicar, entregar por escrito y dar el alta" : "Corregir y entregar";
         AlIndicar?.Invoke(errores);
     }
 

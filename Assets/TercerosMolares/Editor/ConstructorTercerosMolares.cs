@@ -129,6 +129,32 @@ public static class ConstructorTercerosMolares
     static readonly Color EnciaClara = new Color(0.83f, 0.52f, 0.49f), EnciaMargen = new Color(0.78f, 0.40f, 0.39f);
     static readonly Color MucosaRoja = new Color(0.70f, 0.30f, 0.29f), Carne = new Color(0.50f, 0.075f, 0.07f), CarneClara = new Color(0.66f, 0.20f, 0.16f);
 
+    static Color ColorMucosa(Vector3 p)
+    {
+        var k = Mezcla(new Color(0.80f, 0.44f, 0.41f), new Color(0.80f, 0.42f, 0.39f), Anatomia.Paso(35, 85, p.z));
+        // la pared del fondo es más clara y con manchas
+        k = Mezcla(k, new Color(0.74f, 0.40f, 0.36f) * (1 + 0.25f * Anatomia.Fbm(p * 0.5f)), Anatomia.Paso(92, 101, p.z));
+        k = Mezcla(k, new Color(0.84f, 0.55f, 0.52f), Anatomia.Paso(38, 50, p.y) * 0.6f) * (1 + 0.12f * Anatomia.Fbm(p * 0.15f));
+        // algo de luz alcanza a llegar al centro de la pared del fondo; abajo y a los lados se pierde
+        float penumbra = Mathf.Max(Anatomia.Paso(24, 4, p.y), Anatomia.Paso(5, 17, Mathf.Abs(p.x)));
+        var fondo = Mezcla(new Color(0.62f, 0.27f, 0.24f), new Color(0.31f, 0.065f, 0.058f), penumbra) * (1 + 0.3f * Anatomia.Fbm(p * 0.35f));
+        return Mezcla(k, fondo, Garganta(p));
+    }
+
+    /// <summary>0 en la boca, 1 donde la garganta se pierde en la sombra: detrás de los arcos y hacia abajo, detrás de la lengua.</summary>
+    static float Garganta(Vector3 p)
+    {
+        float hondo = p.z + 0.35f * Mathf.Clamp(16 - p.y, 0, 30) + 1.5f * Anatomia.Ruido(p * 0.12f);
+        return 0.96f * Anatomia.Paso(80, 101, hondo) * (1 - Anatomia.Paso(20, 31, Mathf.Abs(p.x)));
+    }
+
+    /// <summary>Encía de abajo: hacia los bordes toma el color de la mucosa.</summary>
+    static Color ColorEnciaInferior(Vector3 p, float profundidad, float y)
+    {
+        var c = ColorEncia(p, profundidad, y);
+        return profundidad > 0.18f ? c : Mezcla(ColorMucosa(p), c, Anatomia.Paso(0.5f, 0.97f, Anatomia.Territorio(p)));
+    }
+
     static Color ColorEncia(Vector3 p, float profundidad, float y)
     {
         var c = Mezcla(MucosaRoja, EnciaClara, Anatomia.Paso(-9, -4.5f, y + Anatomia.Ruido(p * 0.3f)));
@@ -147,22 +173,23 @@ public static class ConstructorTercerosMolares
         var superior = Grupo("Boca superior", boca);
         juego.bocaSuperior = superior.gameObject;
 
-        var encia = Tejido("Encia", 0.74f, 0.30f, 1.9f, new Color(1f, 0.30f, 0.22f), 0.75f, 0.35f);
-        var mucosa = Tejido("Mucosa", 0.78f, 0.25f, 0.8f, new Color(1f, 0.22f, 0.16f), 0.8f, 0.7f);
-        var lengua = Tejido("Lengua", 0.62f, 0.9f, 1.8f, new Color(1f, 0.28f, 0.22f), 0.7f);
+        var encia = Tejido("Encia", 0.66f, 0.24f, 1.5f, new Color(1f, 0.34f, 0.28f), 0.8f, 0.18f);
+        var mucosa = Tejido("Mucosa", 0.66f, 0.24f, 1.5f, new Color(1f, 0.34f, 0.28f), 0.8f, 0.18f);
+        var lengua = Tejido("Lengua", 0.48f, 0.55f, 3.4f, new Color(1f, 0.28f, 0.22f), 0.7f);
         var esmalte = Tejido("Diente", 0.90f, 0.05f, 1.2f, new Color(1f, 0.78f, 0.52f), 0.42f, 0, 0.8f);
-        var piel = Tejido("Piel", 0.48f, 0.55f, 1.7f, new Color(1f, 0.35f, 0.22f), 0.6f, 0, 0);
+        var piel = Tejido("Piel", 0.42f, 0.42f, 2.3f, new Color(1f, 0.35f, 0.22f), 0.6f, 0, 0);
         var tela = Tejido("Campo esteril", 0.18f, 0.5f, 3.2f, new Color(0.5f, 0.8f, 0.8f), 0.15f, 0, 0);
         var metal = Liso("Acero", new Color(0.80f, 0.81f, 0.83f), 1, 0.86f);
         var plastico = Liso("Plastico", new Color(0.86f, 0.90f, 0.92f), 0, 0.8f);
 
         // Encía inferior compartida: lado derecho y frente
-        Func<Vector3, float> inf = p => Anatomia.Encia(Anatomia.Inferior, Anatomia.Abajo, null, 0, p, 8);
-        Func<Vector3, float> infConDientes = p => Mathf.Min(inf(p), Anatomia.Proximo(Anatomia.Abajo, p));
-        Func<Vector3, Vector3, Color> color = (p, n) => ColorEncia(p, 0, p.y);
+        Func<Vector3, float> inf = p => Anatomia.Encia(Anatomia.Inferior, Anatomia.Abajo, null, 0, p, Anatomia.Rama);
+        Func<Vector3, float> infLuz = p => inf(p) - Anatomia.Hundido(p);
+        Func<Vector3, float> infConDientes = p => Mathf.Min(Mathf.Min(inf(p), Anatomia.MucosaVisible(p)), Anatomia.Proximo(Anatomia.Abajo, p));
+        Func<Vector3, Vector3, Color> color = (p, n) => ColorEnciaInferior(p, 0, p.y);
         const float c = CeldaEncia;
-        Objeto("Encía inferior derecha", boca, Guardar(Malla("Encia inferior derecha", inf, new Vector3(-43 * c * 2, -26, -12), new Vector3(0, 24, 95), c, color, infConDientes)), encia);
-        Objeto("Encía inferior frente", boca, Guardar(Malla("Encia inferior frente", inf, new Vector3(-c, -26, -12), new Vector3(43 * c * 2, 24, 49 * c), c, color, infConDientes)), encia);
+        Objeto("Encía inferior derecha", boca, Guardar(Malla("Encia inferior derecha", inf, new Vector3(-43 * c * 2, -26, -12), new Vector3(0, 24, 95), c, color, infConDientes, luz: infLuz)), encia).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off; // queda al otro lado de la lengua: no le da sombra a nada
+        Objeto("Encía inferior frente", boca, Guardar(Malla("Encia inferior frente", inf, new Vector3(-c, -26, -12), new Vector3(43 * c * 2, 24, 49 * c), c, color, infConDientes, luz: infLuz)), encia);
 
         // Dientes
         var abajo = Grupo("Dientes inferiores", boca);
@@ -188,38 +215,287 @@ public static class ConstructorTercerosMolares
         }
 
         // Paredes de la boca, en dos mitades para poder ocultar el paladar
-        Func<Vector3, Vector3, Color> cm = (p, n) =>
-        {
-            var k = Mezcla(new Color(0.76f, 0.36f, 0.34f), new Color(0.60f, 0.20f, 0.20f), Anatomia.Paso(35, 85, p.z));
-            return Mezcla(k, new Color(0.84f, 0.55f, 0.52f), Anatomia.Paso(38, 50, p.y) * 0.6f) * (1 + 0.12f * Anatomia.Fbm(p * 0.15f));
-        };
+        Func<Vector3, Vector3, Color> cm = (p, n) => ColorMucosa(p);
         const float cb = 0.9f;
-        Objeto("Mejillas y piso", boca, Guardar(Malla("Mejillas y piso", p => Mathf.Max(Anatomia.Mucosa(p), -(Anatomia.Reborde(Anatomia.Inferior, p, 8) + 1.5f)), new Vector3(-60, -30, -14), new Vector3(60, 41 * cb, 112), cb, cm)), mucosa);
-        Objeto("Paladar", superior, Guardar(Malla("Paladar", Anatomia.Mucosa, new Vector3(-60, 40 * cb, -14), new Vector3(60, 66, 112), cb, cm)), mucosa);
+        // de cerca se oculta lo de arriba: a los lados se corta bajo la tela, y al fondo más alto para que no se vea hueco
+        Func<Vector3, float> division = p => 19.5f + 17.5f * Anatomia.Paso(58, 76, p.z);
+        // las dos mallas se cruzan en diagonal: cada una se hunde un poco antes de terminar y la unión no se nota
+        Func<Vector3, float> cruce = p => Anatomia.Paso(-3, 0.8f, p.y - division(p));
+        var mejillas = Objeto("Mejillas y piso", boca, Guardar(Malla("Mejillas y piso", p => Anatomia.Max(Anatomia.MucosaVisible(p) + 0.8f * cruce(p), p.y - division(p) - 1.2f, 1), new Vector3(-60, -30, -14), new Vector3(60, 43 * cb, 112), cb, cm, Anatomia.Tejidos, pulido: p => 1 - 0.8f * Garganta(p), luz: p => Anatomia.Max(Anatomia.Tejidos(p), p.y - division(p) - 0.6f, 2))), mucosa);
+        var paladar = Objeto("Paladar", superior, Guardar(Malla("Paladar", p => Mathf.Max(Anatomia.MucosaVisible(p) + 0.8f * (1 - cruce(p)), division(p) - 3.4f - p.y), new Vector3(-60, 18 * cb, -14), new Vector3(60, 66, 112), cb, cm, Anatomia.Tejidos, pulido: p => 1 - 0.8f * Garganta(p), luz: Anatomia.Tejidos)), mucosa);
 
         Objeto("Lengua", boca, Guardar(Malla("Lengua", Anatomia.Lengua, new Vector3(-28, -22, 4), new Vector3(16, 18, 90), 0.5f, (p, n) =>
         {
             var k = Mezcla(new Color(0.74f, 0.36f, 0.36f), new Color(0.85f, 0.56f, 0.53f), Anatomia.Paso(0.1f, 0.9f, n.y) * (0.6f + 0.4f * Anatomia.Fbm(p * 0.5f)));
-            return k * (1 + 0.18f * Mathf.Pow(Mathf.Clamp01(Anatomia.Ruido(p * 1.5f)), 2));
+            k *= 1 + 0.18f * Mathf.Pow(Mathf.Clamp01(Anatomia.Ruido(p * 1.5f)), 2);
+            return Mezcla(k, new Color(0.10f, 0.015f, 0.015f), 0.85f * Anatomia.Paso(62, 86, p.z)); // la base baja hacia la garganta
         })), lengua);
 
-        Objeto("Labios y piel", boca, Guardar(Malla("Labios y piel", Anatomia.Labios, new Vector3(-70, -36, -24), new Vector3(70, 74, 30), 0.85f, (p, n) =>
-            Mezcla(new Color(0.70f, 0.48f, 0.385f), new Color(0.68f, 0.36f, 0.345f), Anatomia.Bermellon(p) * 0.85f) * (1 + 0.07f * Anatomia.Fbm(p * 0.3f)))), piel);
+        var labio = Tejido("Labio", 0.46f, 0.20f, 2.2f, new Color(1f, 0.42f, 0.38f), 0.6f, 0, 0);
+        var labios = Objeto("Labios", boca, Guardar(Malla("Labios", Anatomia.Labio, new Vector3(-37, -12, -17), new Vector3(42, 60, 6), 0.5f, (p, n) => Anatomia.ColorLabio(p), Anatomia.Labios)), labio);
+        var caraPiel = Objeto("Piel", boca, Guardar(Malla("Piel", Anatomia.Piel, new Vector3(-62, -40, -18), new Vector3(62, 82, 14), 0.8f, (p, n) => Anatomia.ColorPiel(p), Anatomia.Labios)), piel);
 
-        Objeto("Campo estéril", boca, Guardar(Tela("Campo esteril", new Vector3(0, 19, -9), 57, 43, 230)), tela);
+        // Preparación: el paciente de frente, vaso de colutorio y mesa
+        juego.piel = caraPiel.GetComponent<MeshFilter>();
+        var colutorio = Liso("Colutorio", new Color(0.86f, 0.24f, 0.40f), 0, 0.95f);
+        juego.vaso = Grupo("Vaso de colutorio", boca);
+        Objeto("Vaso", juego.vaso, Guardar(new Pieza().Unir(40, true, S(0, 15), S(1, 16), S(44, 20), S(45, 20.4f), S(46, 20), S(45, 19), S(41, 18.6f)).Malla("Vaso")), Tejido("Vaso", 0.72f, 0, 1, new Color(0.9f, 0.95f, 1f), 0.8f, 0, 0));
+        Objeto("Líquido", juego.vaso, Guardar(new Pieza().Unir(40, true, S(38, 18.2f), S(41.6f, 18.8f)).Malla("Liquido del vaso")), colutorio);
+        juego.vaso.gameObject.SetActive(false);
+        PacienteEnElSillon(raiz, juego);
+        MesaDeInstrumental(raiz, juego, tela, metal);
 
-        // Tela que rodea la boca cuando la cámara se acerca y el paladar se oculta
-        juego.campoCercano = Objeto("Campo cercano", boca, Guardar(Tela("Campo cercano", Vector3.zero, 40, 58, 170)), tela);
-        juego.campoCercano.transform.SetPositionAndRotation(new Vector3(0, 2.3f, 3.4f), Quaternion.Euler(90, 0, 0));
+        var campo = Objeto("Campo estéril", boca, Guardar(Tela("Campo esteril", new Vector3(0, 22, -9), 51, 49, 230)), tela);
+
+        // De cerca, sin el paladar, la mejilla sigue hacia fuera como si estuviera separada: alrededor de la herida solo se ve boca
+        juego.campoCercano = Grupo("Boca de cerca", boca).gameObject;
+        juego.paredes = mejillas;
+        juego.carneDeCerca = Grupo("Mejilla", juego.campoCercano.transform).gameObject;
+        Func<Vector3, float> borde = p =>
+        {
+            // de la altura del corte sube apenas hacia fuera, con pliegues anchos
+            float fuera = Mathf.Max(0, Anatomia.Cavidad(new Vector3(p.x, 18, p.z)));
+            float ancho = Anatomia.Paso(0, 26, fuera);
+            float y = 19.5f + 17.5f * Anatomia.Paso(58 - 26 * ancho, 76 + 14 * ancho, p.z) - 7 * Anatomia.Paso(4, -10, p.z);
+            // por delante y hacia el lado baja, para dejar pasar el mango de los instrumentos
+            float baja = Anatomia.Paso(76, 56, p.z);
+            y += Mathf.Lerp(0.07f * fuera, -9 - 11 * (1 - Mathf.Exp(-fuera * 0.045f)), baja);
+            return y + ancho * (1.8f * Anatomia.Ruido(new Vector3(p.x, 0, p.z) * 0.045f) + 0.7f * Anatomia.Ruido(new Vector3(p.x, 7, p.z) * 0.11f));
+        };
+        Func<Vector3, float> corte = p => division(p) - 9 * Anatomia.Paso(76, 56, p.z);
+        Func<Vector3, float> hoja = p => Anatomia.Max(0.85f * (p.y - borde(p)), 1.2f - Anatomia.Cavidad(p), 3);
+        Func<Vector3, float> carne = p => Mathf.Min(Anatomia.Max(Anatomia.MucosaVisible(p), p.y - corte(p) - 0.6f, 2), hoja(p));
+        Func<Vector3, float> carneLuz = p => Anatomia.Min(Anatomia.Max(Anatomia.Tejidos(p), p.y - corte(p) - 0.6f, 2), hoja(p), 1.5f);
+        Func<Vector3, Vector3, Color> colorCarne = (p, n) => ColorMucosa(p) * Mathf.Lerp(1, 0.5f, Anatomia.Paso(3, 45, Anatomia.Cavidad(p)));
+        // hacia fuera queda cerca de la lámpara: menos brillo, para que la vista se vaya a la herida
+        Func<Vector3, float> mate = p => (1 - 0.75f * Anatomia.Paso(3, 30, Anatomia.Cavidad(p))) * (1 - 0.8f * Garganta(p));
+        Objeto("Mejilla separada", juego.carneDeCerca.transform, Guardar(Malla("Mejilla separada", carne, new Vector3(-60, -30, -14), new Vector3(60, 52 * cb, 112), cb, colorCarne, carneLuz, pulido: mate, luz: carneLuz)), mucosa);
+        // más lejos basta con una malla gruesa
+        Func<Vector3, float> lejos = p => Mathf.Max(p.y - borde(p) + 0.15f, Mathf.Min(57 - Mathf.Abs(p.x), 60 - Mathf.Abs(p.z - 49)));
+        Objeto("Mejilla lejana", juego.carneDeCerca.transform, Guardar(Malla("Mejilla lejana", lejos, new Vector3(-150, -12, -70), new Vector3(150, 62, 190), 3, colorCarne, p => p.y - borde(p), pulido: mate, luz: p => p.y - borde(p))), mucosa).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+        // Tela que rodea la boca mientras la cámara se acerca; al llegar se retira hacia los lados
+        juego.telaCercana = Objeto("Campo cercano", juego.campoCercano.transform, Guardar(Tela("Campo cercano", Vector3.zero, 40, 58, 170)), tela).transform;
+        juego.telaCercana.SetPositionAndRotation(new Vector3(0, 2.3f, 3.4f), Quaternion.Euler(90, 0, 0));
         juego.campoCercano.SetActive(false);
 
         // Separador de mejilla (solo en la vista general, de cerca taparía el campo) y aspiración
-        Objeto("Separador de mejilla", superior, Guardar(new Pieza().Unir(28, false, Suave(9,
-            S(41.5f, -5, 46, 0.25f, 3), S(42, -2, 46, 0.7f, 4.6f), S(42.5f, 6, 44, 0.8f, 5), S(43, 16, 36, 0.8f, 5), S(43.5f, 22, 18, 0.8f, 5),
-            S(47, 22, -10, 0.8f, 6), S(60, 20, -34, 0.8f, 6), S(84, 12, -60, 0.8f, 6), S(130, -10, -100, 0.8f, 6), S(210, -60, -150, 0.8f, 6))).Malla("Separador")), metal);
-        Objeto("Aspiración", boca, Guardar(new Pieza().Unir(20, false, Suave(8,
-            S(-23, -8, 40, 1.6f, 1.6f), S(-25, -3, 36, 1.9f, 1.9f), S(-28, 6, 24, 1.9f, 1.9f), S(-32, 13, 6, 1.9f, 1.9f), S(-38, 14, -14, 1.9f, 1.9f), S(-46, 6, -30, 1.9f, 1.9f),
-            S(-58, -14, -40, 2.4f, 2.4f), S(-76, -46, -48, 2.4f, 2.4f), S(-110, -110, -60, 2.4f, 2.4f))).Malla("Aspiracion")), plastico);
+        var separador = Objeto("Separador de mejilla", superior, Guardar(new Pieza().Unir(28, false, Suave(9,
+            // la hoja aparta la mejilla por dentro, sale por la comisura y se dobla por delante del labio
+            S(42, 3, 42, 0.25f, 3), S(41.5f, 6, 37, 0.6f, 4.4f), S(38.5f, 13, 25, 0.7f, 4.8f), S(32.5f, 18.5f, 13, 0.7f, 4.8f), S(28.6f, 20, 4, 0.7f, 4.8f),
+            S(28, 20, -5, 0.7f, 4.8f), S(30.5f, 19.5f, -14, 0.7f, 4.8f), S(40, 17.5f, -21, 0.7f, 5), S(60, 12, -29, 0.7f, 5.4f), S(90, 3, -43, 0.8f, 6), S(130, -12, -64, 0.8f, 6), S(210, -52, -108, 0.8f, 6))).Malla("Separador")), metal);
+        var aspiracion = Objeto("Aspiración", boca, Guardar(new Pieza().Unir(20, false, Suave(8,
+            // la punta queda entre la mejilla y las muelas, sin tocar los dientes
+            S(-36.5f, 6, 39, 1.6f, 1.6f), S(-36, 9, 31, 1.9f, 1.9f), S(-32.5f, 13, 19, 1.9f, 1.9f), S(-27, 16, 7, 1.9f, 1.9f), S(-23.3f, 17, -3, 1.9f, 1.9f), S(-24.5f, 15.5f, -14, 1.9f, 1.9f), S(-34, 7, -27, 1.9f, 1.9f),
+            S(-52, -14, -40, 2.4f, 2.4f), S(-74, -46, -48, 2.4f, 2.4f), S(-110, -110, -60, 2.4f, 2.4f))).Malla("Aspiracion")), plastico);
+
+        juego.campo = campo.transform;
+        juego.separadores = new[] { separador, aspiracion };
+
+        // Mordida: se mira de lado, con la mejilla separada, así que se quita todo lo que taparía las muelas
+        juego.fueraDeLaBoca = new[] { labios, caraPiel, campo };
+        juego.ocultarAlMorder = new[] { mejillas, paladar, labios, caraPiel, campo, separador, aspiracion, juego.campoCercano };
+        juego.escenaMordida = Grupo("Mordida", boca).gameObject;
+        Objeto("Fondo de la boca", juego.escenaMordida.transform, Guardar(Malla("Fondo de la boca",
+            // se abre en curva, sin caras planas
+            p => Anatomia.Max(Anatomia.MucosaVisible(p), 0.6f * (p.x - 13 - 1.3f * Mathf.Max(0, p.z - 70) - 20 * Anatomia.Paso(56, 76, p.z) * (1 - Anatomia.Paso(-6, 16, p.y))) + 1.2f * Anatomia.Ruido(p * 0.12f), 6), new Vector3(-60, -30, -14), new Vector3(60, 66, 112), 1.3f, cm)), mucosa);
+        // los mismos labios, estirados hacia el lado
+        juego.labiosMordida = Grupo("Labios separados", juego.escenaMordida.transform);
+        juego.labiosMordida.position = new Vector3(62, 11, 12) * Escala;
+        juego.labiosMordida.rotation = Quaternion.LookRotation(new Vector3(-78, 0, 47));
+        foreach (var o in new[] { labios, caraPiel, campo })
+        {
+            var copia = Objeto(o.name, juego.labiosMordida, o.GetComponent<MeshFilter>().sharedMesh, o.GetComponent<MeshRenderer>().sharedMaterial);
+            copia.transform.localPosition = -Anatomia.CentroLabios * Escala;
+        }
+        juego.escenaMordida.SetActive(false);
+        juego.articulacion = Grupo("Articulación", raiz);
+        juego.articulacion.position = Anatomia.Articulacion * Escala;
+        juego.gradosMordida = Anatomia.Apertura - Anatomia.Mordida;
+    }
+
+    /// <summary>Mesa auxiliar, lejos de la boca: se ve solo mientras se ordena el instrumental.</summary>
+    static void MesaDeInstrumental(Transform raiz, JuegoTercerosMolares juego, Material tela, Material metal)
+    {
+        var mesa = Grupo("Mesa de instrumental", raiz);
+        mesa.position = new Vector3(0, -60, 0);
+        juego.mesa = mesa.gameObject;
+        const float X = 185, Z = 108;
+        Objeto("Bandeja de acero", mesa, Guardar(Malla("Bandeja de acero", p => Mathf.Max(Anatomia.Caja(p + Vector3.up * 5, new Vector3(X + 8, 5, Z + 8), 4), -Anatomia.Caja(p - Vector3.up * 3, new Vector3(X, 5, Z), 3)),
+            new Vector3(-X - 12, -12, -Z - 12), new Vector3(X + 12, 3, Z + 12), 2.6f, (p, n) => Color.white)), Liso("Acero de la mesa", new Color(0.50f, 0.52f, 0.55f), 1, 0.48f));
+        // paño con dobleces marcados, como recién desplegado
+        const int A = 150, B = 96;
+        var v = new Vector3[A * B]; var mm = new Vector3[A * B]; var col = new Color32[A * B]; var t = new List<int>();
+        for (int j = 0; j < B; j++)
+        for (int i = 0; i < A; i++)
+        {
+            float x = Mathf.Lerp(-X - 14, X + 14, i / (A - 1f)), z = Mathf.Lerp(-Z - 14, Z + 14, j / (B - 1f));
+            float cae = Mathf.Max(0, Mathf.Abs(x) - X - 6) + Mathf.Max(0, Mathf.Abs(z) - Z - 6);
+            float doblez = Mathf.Exp(-Mathf.Abs(Mathf.Repeat(x + 62, 124) - 62) / 2.5f) + Mathf.Exp(-Mathf.Abs(z) / 2.5f);
+            var p = new Vector3(x, 1.6f + 1.1f * doblez + 1.3f * Anatomia.Fbm(new Vector3(x, 0, z) * 0.02f) - cae * 0.9f, z);
+            int k = j * A + i;
+            v[k] = p * Escala; mm[k] = p;
+            float s = 0.95f + 0.10f * Anatomia.Fbm(p * 0.05f);
+            Color c = new Color(0.10f * s, 0.42f * s, 0.47f * s).linear; c.a = 1; col[k] = c;
+            if (i == A - 1 || j == B - 1) continue;
+            t.AddRange(new[] { k, k + A, k + A + 1, k, k + A + 1, k + 1 });
+        }
+        var malla = new Mesh { name = "Paño de la mesa", vertices = v, colors32 = col };
+        malla.SetUVs(0, mm); malla.SetTriangles(t, 0); malla.RecalculateNormals(); malla.RecalculateBounds();
+        juego.panoMesa = Objeto("Paño estéril", mesa, Guardar(malla), tela).transform;
+        var luz = Grupo("Luz de la mesa", mesa).gameObject.AddComponent<Light>();
+        luz.type = LightType.Spot;
+        luz.transform.localPosition = new Vector3(-9, 32, 10);
+        luz.transform.rotation = Quaternion.LookRotation(new Vector3(9, -32, -10));
+        luz.spotAngle = 75; luz.innerSpotAngle = 40; luz.range = 70; luz.intensity = 850; luz.color = new Color(1f, 0.97f, 0.92f);
+        luz.shadows = LightShadows.Soft; luz.shadowStrength = 0.75f;
+        juego.mesa.SetActive(false);
+    }
+
+    static void PacienteEnElSillon(Transform raiz, JuegoTercerosMolares juego)
+    {
+        var m = GuardarArchivo(new Material(Shader.Find("MediUc/Paciente")) { name = "Paciente" }, "Paciente.mat");
+        var hoja = new Mesh { name = "Foto del paciente", vertices = new[] { new Vector3(-0.5f, -0.5f), new Vector3(0.5f, -0.5f), new Vector3(-0.5f, 0.5f), new Vector3(0.5f, 0.5f) }, uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one }, triangles = new[] { 0, 2, 1, 1, 2, 3 } };
+        hoja.RecalculateNormals(); hoja.RecalculateBounds();
+        juego.paciente = Objeto("Paciente en el sillón", raiz, Guardar(hoja), m).GetComponent<MeshRenderer>();
+        juego.paciente.shadowCastingMode = ShadowCastingMode.Off;
+        juego.paciente.gameObject.SetActive(false);
+
+        var guante = DeGuante("Guante", new Color(0.24f, 0.50f, 0.86f), 1);
+        juego.materialManga = DeGuante("Manga", new Color(0.36f, 0.66f, 0.76f), 0.12f);
+        juego.materialBrazo = DeGuante("Brazo", new Color(0.80f, 0.58f, 0.46f), 0.25f);
+        juego.manoGasa = Mano("Mano con gasa", raiz, guante, juego.materialManga, 1);
+        juego.manoVaso = Mano("Mano con vaso", raiz, guante, juego.materialManga, -1);
+    }
+
+    static Material DeGuante(string nombre, Color color, float brillo)
+    {
+        var m = new Material(Shader.Find("MediUc/Guante")) { name = nombre };
+        m.SetColor("_Color", color); m.SetFloat("_Brillo", brillo);
+        return GuardarArchivo(m, nombre + ".mat");
+    }
+
+    /// <summary>Copia de la malla con la sombra de contacto (entre los dedos, bajo la palma) guardada en los vértices.</summary>
+    static Mesh ConSombra(Mesh original)
+    {
+        const int Rayos = 36; const float Lejos = 1.6f;
+        var m = Object.Instantiate(original); m.name = original.name;
+        var v = m.vertices; var n = m.normals; var t = m.triangles;
+        var col = new Color[v.Length];
+        for (int i = 0; i < v.Length; i++)
+        {
+            var o = v[i] + n[i] * 0.03f;
+            // solo los triángulos cercanos
+            var cerca = new List<int>();
+            for (int k = 0; k < t.Length; k += 3) if (((v[t[k]] + v[t[k + 1]] + v[t[k + 2]]) / 3 - o).sqrMagnitude < (Lejos + 0.5f) * (Lejos + 0.5f)) cerca.Add(k);
+            float libre = 0, total = 0;
+            for (int r = 0; r < Rayos; r++)
+            {
+                float y = 1 - (r + 0.5f) / Rayos * 2, g = r * 2.39996f, s = Mathf.Sqrt(1 - y * y);
+                var d = new Vector3(Mathf.Cos(g) * s, y, Mathf.Sin(g) * s);
+                float peso = Vector3.Dot(d, n[i]);
+                if (peso < 0.08f) continue;
+                total += peso;
+                float choca = Lejos;
+                foreach (int k in cerca) { float c = Corta(o, d, v[t[k]], v[t[k + 1]], v[t[k + 2]]); if (c < choca) choca = c; }
+                libre += peso * choca / Lejos;
+            }
+            float ao = total > 0 ? libre / total : 1;
+            col[i] = new Color(ao, ao, ao, 1);
+        }
+        m.colors = col;
+        return m;
+    }
+    static float Corta(Vector3 o, Vector3 d, Vector3 a, Vector3 b, Vector3 c)
+    {
+        Vector3 e = b - a, f = c - a, p = Vector3.Cross(d, f);
+        float det = Vector3.Dot(e, p);
+        if (Mathf.Abs(det) < 1e-9f) return 99;
+        var s = o - a; float u = Vector3.Dot(s, p) / det;
+        if (u < 0 || u > 1) return 99;
+        var q = Vector3.Cross(s, e); float w = Vector3.Dot(d, q) / det;
+        if (w < 0 || u + w > 1) return 99;
+        float x = Vector3.Dot(f, q) / det;
+        return x > 0.01f ? x : 99;
+    }
+
+    static Transform Mano(string nombre, Transform raiz, Material guante, Material manga, int lado)
+    {
+        string ruta = Base + "Personas/Manos/" + nombre + ".obj";
+        var imp = (ModelImporter)AssetImporter.GetAtPath(ruta);
+        imp.materialImportMode = ModelImporterMaterialImportMode.None; imp.importAnimation = false; imp.isReadable = false;
+        imp.SaveAndReimport();
+        var g = Grupo(nombre, raiz);
+        foreach (var m in AssetDatabase.LoadAllAssetsAtPath(ruta).OfType<Mesh>())
+            Objeto(m.name, g, Guardar(ConSombra(m)), m.name == "Manga" ? manga : guante).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+        if (g.Find("Manga") == null || g.Find("Mano") == null) throw new System.Exception("Faltan las mallas Mano y Manga en " + ruta);
+        // las manos miden lo mismo que en la foto: 1 cm de la foto son "Cm" unidades
+        g.localScale = new Vector3(lado, 1, 1) * JuegoTercerosMolares.Cm;
+        g.gameObject.SetActive(false);
+        return g;
+    }
+
+    /// <summary>Fotos hechas en Blender a partir de los modelos 3D de los pacientes.</summary>
+    static Texture2D Foto(string nombre, bool datos = false)
+    {
+        string ruta = Base + "Personas/" + nombre + (datos ? ".png" : ".jpg");
+        var imp = (TextureImporter)AssetImporter.GetAtPath(ruta);
+        imp.mipmapEnabled = false; imp.npotScale = TextureImporterNPOTScale.None; imp.wrapMode = TextureWrapMode.Clamp;
+        imp.maxTextureSize = 4096; imp.sRGBTexture = !datos; imp.isReadable = datos;
+        imp.textureCompression = datos ? TextureImporterCompression.Uncompressed : TextureImporterCompression.CompressedHQ;
+        imp.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(ruta);
+    }
+
+    static Texture2D Figura(string ruta)
+    {
+        var imp = (TextureImporter)AssetImporter.GetAtPath(ruta);
+        imp.textureType = TextureImporterType.Default; imp.mipmapEnabled = false; imp.npotScale = TextureImporterNPOTScale.None; imp.wrapMode = TextureWrapMode.Clamp;
+        imp.alphaIsTransparency = true; imp.textureCompression = TextureImporterCompression.CompressedHQ;
+        imp.SaveAndReimport();
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(ruta);
+    }
+
+    static void PonerFotos(CasoClinico c)
+    {
+        c.foto = Foto(c.paciente); c.fotoAbierta = Foto(c.paciente + " abierta"); c.fotoInflada = Foto(c.paciente + " inflada");
+        c.fotoParpadeo = Foto(c.paciente + " parpadeo"); c.fotoPiel = Foto(c.paciente + " piel", true); c.fotoFlujo = Foto(c.paciente + " flujo", true);
+        c.relieve = Guardar(Relieve(c.paciente));
+    }
+
+    /// <summary>Malla plana con el relieve de la cara guardado en cada vértice: densa en la cabeza y suelta en el fondo.</summary>
+    static Mesh Relieve(string nombre)
+    {
+        var mapa = new Texture2D(2, 2, TextureFormat.RGB24, false, true);
+        mapa.LoadImage(System.IO.File.ReadAllBytes(Base + "Personas/Fuentes~/" + nombre + " relieve.png"));
+        const float W = 2400, H = 1040;
+        var xs = new List<float>(); var ys = new List<float>();
+        for (float x = 0; x < 640; x += 80) xs.Add(x);
+        for (float x = 640; x < 1760; x += 14) xs.Add(x);
+        for (float x = 1760; x < W; x += 80) xs.Add(x);
+        xs.Add(W);
+        for (float y = 0; y < H; y += 14) ys.Add(y);
+        ys.Add(H);
+        int nx = xs.Count, ny = ys.Count;
+        var pos = new Vector3[nx * ny]; var uv = new Vector2[nx * ny]; var rel = new List<Vector4>(); var tri = new List<int>();
+        for (int j = 0; j < ny; j++)
+            for (int i = 0; i < nx; i++)
+            {
+                var q = new Vector2(xs[i] / W, ys[j] / H);
+                var c = mapa.GetPixelBilinear(q.x, q.y);
+                pos[j * nx + i] = new Vector3(q.x - 0.5f, q.y - 0.5f); uv[j * nx + i] = q;
+                // w = hacia qué lado mira la cara en ese punto, para que la luz cambie al girar
+                float lado = mapa.GetPixelBilinear(q.x - 0.008f, q.y).r - mapa.GetPixelBilinear(q.x + 0.008f, q.y).r;
+                rel.Add(new Vector4(c.r, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.35f, 1, c.g)), c.b, Mathf.Clamp(lado * 4, -1, 1) * c.b));
+                if (i == 0 || j == 0) continue;
+                int a = (j - 1) * nx + i - 1, b = a + nx;
+                tri.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
+            }
+        Object.DestroyImmediate(mapa);
+        var m = new Mesh { name = "Relieve " + nombre, vertices = pos, uv = uv, triangles = tri.ToArray() };
+        m.SetUVs(1, rel);
+        m.RecalculateBounds();
+        return m;
     }
 
     static Vector3 DeSuperior(Vector3 q)
@@ -238,6 +514,8 @@ public static class ConstructorTercerosMolares
     }
 
     // ---------- Casos ----------
+    const string Pista = "Muela por evaluar: 38, tercer molar inferior izquierdo. Ya no tiene las otras tres muelas del juicio.\n\nObserva su posición, cuánto hueso la cubre y a qué distancia pasa el nervio dentario inferior.";
+
     static void Casos(Transform raiz, JuegoTercerosMolares juego)
     {
         var encia = AssetDatabase.LoadAssetAtPath<Material>(Generado + "Encia.mat");
@@ -255,34 +533,36 @@ public static class ConstructorTercerosMolares
             {
                 paciente = "Camila", edad = 24,
                 motivo = "Se muerde la mejilla y le cuesta limpiar la muela del juicio.",
-                pista = "Observa la posición de la muela, cuánto hueso la cubre y a qué distancia pasa el nervio dentario inferior.",
+                pista = Pista,
                 explicacion = "La muela estaba erupcionada, así que bastó una exodoncia simple. En estos casos suele bastar con morder una gasa: el coágulo se forma solo, con la propia sangre del alvéolo, y es la base para que se rellene de tejido y luego de hueso."
             },
             new CasoClinico
             {
                 paciente = "Diego", edad = 27, compleja = true,
                 motivo = "Dolor y encía inflamada detrás de la última muela.",
-                pista = "Observa la posición de la muela, cuánto hueso la cubre y a qué distancia pasa el nervio dentario inferior.",
+                pista = Pista,
                 explicacion = "Era un tercer molar semi-incluido e inclinado hacia adelante. Se resolvió con colgajo, osteotomía, odontosección y sutura. La esponja es un apoyo que se usa solo en algunos casos: ayuda a formar el coágulo y se reabsorbe sola. Falta un control para revisar la herida y los puntos."
             },
             new CasoClinico
             {
                 paciente = "Rosa", edad = 31, derivar = true, compleja = true,
                 motivo = "Molestia ocasional. En la boca no se ve la muela.",
-                pista = "Observa la posición de la muela, cuánto hueso la cubre y a qué distancia pasa el nervio dentario inferior.",
+                pista = Pista,
                 explicacion = "La muela está acostada, incluida en el hueso, y sus raíces se superponen al conducto del nervio dentario inferior. Operarla en el CESFAM arriesga una pérdida de sensibilidad, por eso corresponde Cirugía Maxilofacial en el hospital."
             }
         };
 
+        PonerFotos(juego.casos[0]); PonerFotos(juego.casos[1]);
+
         // --- Camila: erupcionada
-        Func<Vector3, float> e1 = p => Anatomia.Encia(Anatomia.Inferior, Anatomia.Abajo, t1, -1, p, 8);
+        Func<Vector3, float> e1 = p => Anatomia.Encia(Anatomia.Inferior, Anatomia.Abajo, t1, -1, p, Anatomia.Rama);
         Func<Vector3, float> e1a = p => Anatomia.Max(e1(p), -t1.Dist(p), 0.2f);
         var c1 = juego.casos[0];
         c1.raiz = Grupo("Camila (erupcionada)", grupo).gameObject;
         c1.enciaAbierta = Encia("Encía", c1.raiz.transform, "Encia Camila", e1a, e1, t1, encia);
         c1.enciaIntacta = null;
         c1.diente = Tercero("Tercer molar", c1.raiz.transform, t1, 0, esmalte);
-        c1.anestesia = Anestesia(e1);
+        c1.anestesia = Anestesia(e1).Take(2).ToArray();
         c1.cuello = Enumerable.Range(0, 19).Select(i =>
         {
             float g = (i * 17.5f + 20) * Mathf.Deg2Rad;
@@ -296,23 +576,37 @@ public static class ConstructorTercerosMolares
         c1.alveolo = t1.AMundo(new Vector3(0, 0.5f, 0)) * Escala;
 
         // --- Diego: semi-incluida, inclinada
-        Func<Vector3, float> e2 = p => Anatomia.Encia(Anatomia.Inferior, Anatomia.Abajo, t2, 0.9f, p, 8);
-        Func<Vector3, float> zona = Anatomia.ZonaColgajo;
+        Func<Vector3, float> e2 = p => Anatomia.Encia(Anatomia.Inferior, Anatomia.Abajo, t2, 0.9f, p, Anatomia.Rama);
+        Func<Vector3, float> zona = p => Mathf.Min(Anatomia.ZonaColgajo(p), Anatomia.ZonaLingual(p));
         float G = Anatomia.GrosorColgajo;
         Func<Vector3, float> e2i = e2;
         Func<Vector3, float> e2a = p => { float e = e2(p); return Mathf.Max(Mathf.Max(e, -Mathf.Max(zona(p), -(e + 8))), -(t2.Dist(p) - Mathf.Lerp(0.1f, 0.7f, Anatomia.Paso(-4, -1, p.y)))); };
-        Func<Vector3, float> e2c = p => { float e = e2(p); return Mathf.Max(Anatomia.Max(e, -(e + G), 0.4f), Mathf.Max(zona(p) + 0.05f, -(t2.Dist(p) - 0.15f))); };
+        Func<Vector3, float> e2c = p => { float e = e2(p); return Mathf.Max(Anatomia.Max(e, -(e + G), 0.4f), Mathf.Max(Anatomia.ZonaColgajo(p) + 0.05f, -(t2.Dist(p) - 0.15f))); };
+        Func<Vector3, float> e2l = p => { float e = e2(p); var su = Anatomia.Inferior.SU(p);
+            // junto a la bisagra sigue un poco por debajo de la encía, para que no se note la unión
+            float hunde = 0.1f * Anatomia.Paso(0.35f, -0.35f, su.y - Anatomia.LineaCorte(su.x) + Anatomia.AnchoLingual - 0.5f);
+            return Mathf.Max(Anatomia.Max(e + hunde, -(e + 1.3f), 0.4f), Mathf.Max(Anatomia.ZonaLingual(p) - 0.9f * Anatomia.Paso(1.2f, -0.4f, su.y - Anatomia.LineaCorte(su.x) + Anatomia.AnchoLingual - 0.8f) + 0.05f, -(t2.Dist(p) - 0.15f))); };
         var c2 = juego.casos[1];
         c2.raiz = Grupo("Diego (semi-incluida)", grupo).gameObject;
         c2.enciaIntacta = Encia("Encía intacta", c2.raiz.transform, "Encia Diego", e2i, e2, t2, encia);
         c2.enciaAbierta = Encia("Encía abierta", c2.raiz.transform, "Encia Diego abierta", e2a, e2, t2, encia);
         c2.enciaAbierta.SetActive(false);
         var colgajo = Objeto("Colgajo", c2.raiz.transform, Guardar(Malla("Colgajo", e2c, new Vector3(16, -11, 34), new Vector3(46, 14, 72), 0.3f,
-            (p, n) => ColorEncia(p, -e2(p), p.y), e2c)), encia);
+            (p, n) => ColorEnciaInferior(p, -e2(p), p.y), e2c)), encia);
         c2.colgajo = colgajo.AddComponent<Colgajo>();
         c2.colgajo.bisagraA = SobreEncia(e2, 54, 9.5f, -8.2f);
         c2.colgajo.bisagraB = SobreEncia(e2, 72, 9.5f, -8.2f);
         colgajo.SetActive(false);
+        var lingual = Objeto("Colgajo lingual", c2.raiz.transform, Guardar(Malla("Colgajo lingual", e2l, new Vector3(8, -9, 34), new Vector3(40, 14, 74), 0.3f,
+            (p, n) => ColorEnciaInferior(p, -e2(p), p.y), e2l)), encia);
+        c2.colgajoLingual = lingual.AddComponent<Colgajo>();
+        c2.colgajoLingual.bisagraA = DesdeArriba(e2, 57, Anatomia.LineaCorte(57) - Anatomia.AnchoLingual);
+        c2.colgajoLingual.bisagraB = DesdeArriba(e2, 68.5f, Anatomia.LineaCorte(68.5f) - Anatomia.AnchoLingual);
+        Anatomia.Inferior.Punto(63, 0, 0, out _, out var haciaFuera);
+        c2.colgajoLingual.haciaMejilla = -haciaFuera;
+        c2.colgajoLingual.alto = 0.42f;
+        c2.colgajoLingual.anguloMaximo = 48;
+        lingual.SetActive(false);
         c2.hueso = Hueso(c2.raiz.transform, e2, t2, hueso);
         c2.diente = Tercero("Tercer molar", c2.raiz.transform, t2, 0, esmalte);
         c2.mitadDistal = Tercero("Mitad distal", c2.raiz.transform, t2, 1, esmalte);
@@ -340,9 +634,20 @@ public static class ConstructorTercerosMolares
             return new[] { DesdeArriba(sup2, s, u0 - 2.1f), DesdeArriba(sup2, s, u0 + 2.1f) };
         }).ToArray();
         c2.alveolo = t2.AMundo(new Vector3(0, 2.5f, 0)) * Escala;
+        // saco pericoronario: bolsa blanda y arrugada que queda pegada a la pared de atrás
+        Func<Vector3, float> bolsa = q =>
+        {
+            float d = Anatomia.Elipsoide(q + Vector3.one * 0.5f * Anatomia.Ruido(q * 0.55f), new Vector3(3.3f, 2.5f, 2.7f)) + 0.22f * Anatomia.Ruido(q * 1.5f);
+            return Anatomia.Max(Mathf.Abs(d + 0.45f) - 0.45f, q.y - 0.9f - 0.8f * Anatomia.Ruido(q * 0.7f + Vector3.one * 4), 0.4f);
+        };
+        var sacoTejido = Tejido("Saco", 0.88f, 0.5f, 2.2f, new Color(1f, 0.42f, 0.34f), 0.9f, 0.6f, 0.3f);
+        c2.saco = Objeto("Saco pericoronario", c2.raiz.transform, Guardar(Malla("Saco pericoronario", bolsa, Vector3.one * -4.6f, Vector3.one * 4.6f, 0.26f,
+            (q, n) => Mezcla(new Color(0.88f, 0.62f, 0.55f), new Color(0.70f, 0.28f, 0.25f), 0.5f + 0.7f * Anatomia.Ruido(q * 0.8f)))), sacoTejido).transform;
+        c2.saco.position = c2.alveolo + new Vector3(0.02f, -0.36f, 0.12f);
+        c2.saco.gameObject.SetActive(false);
 
         // --- Rosa: incluida
-        Func<Vector3, float> e3 = p => Anatomia.Encia(Anatomia.Inferior, Anatomia.Abajo, null, 0, p, 8);
+        Func<Vector3, float> e3 = p => Anatomia.Encia(Anatomia.Inferior, Anatomia.Abajo, null, 0, p, Anatomia.Rama);
         var c3 = juego.casos[2];
         c3.raiz = Grupo("Rosa (incluida)", grupo).gameObject;
         c3.enciaIntacta = Encia("Encía", c3.raiz.transform, "Encia Rosa", e3, e3, null, encia);
@@ -350,20 +655,72 @@ public static class ConstructorTercerosMolares
 
         c1.radiografia = Radiografia("Radiografia Camila", t1, s => -21.5f + 20 * Anatomia.Paso(70, 94, s));
         c2.radiografia = Radiografia("Radiografia Diego", t2, s => -22f + 20 * Anatomia.Paso(72, 94, s));
-        c3.radiografia = Radiografia("Radiografia Rosa", t3, s => -20f + 23 * Anatomia.Paso(62, 92, s));
+        c3.radiografia = Radiografia("Radiografia Rosa", t3, s => -20f + 23 * Anatomia.Paso(56, 88, s));
 
         // Gasa colocada al final
-        juego.gasaColocada = Objeto("Gasa colocada", raiz, null, null).transform;
-        juego.gasaColocada.position = Anatomia.Inferior.Punto(61, 0.5f, 4.2f) * Escala;
-        juego.gasaColocada.rotation = Quaternion.Euler(0, 8, 0);
+        juego.gasaColocada = GasaDoblada(raiz, p => Mathf.Min(Mathf.Min(e1(p), e2(p)), Anatomia.Proximo(Anatomia.Abajo, p)));
+    }
+
+    /// <summary>Gasa apoyada sobre la herida y la última muela. La forma "Mordida" la aplasta contra los dientes de arriba.</summary>
+    static Transform GasaDoblada(Transform raiz, Func<Vector3, float> abajo)
+    {
+        const float S0 = 55, U0 = 0.6f, Ancho = 5.8f, Medio = 3, Largo = 10.5f, Grosor = 7.5f;
+        Func<Vector3, float> caja = p => Anatomia.Caja(p + new Vector3(0.5f * Anatomia.Ruido(p * 0.25f), 0, 0.5f * Anatomia.Ruido(p * 0.3f)), new Vector3(Ancho, Medio, Largo), 1.7f)
+            + 0.30f * Mathf.Abs(Mathf.Sin(p.y * 2.1f + 0.6f * Anatomia.Ruido(p * 0.4f))) + 0.10f * Anatomia.Ruido(p * 1.4f);
+        var m = Malla("Gasa mordida", caja, new Vector3(-7, -5, -13), new Vector3(7, 5, 13), 0.42f, (p, n) => Color.white * (0.90f + 0.06f * Anatomia.Ruido(p)));
+        Func<Vector3, float> arriba = p =>
+        {
+            var q = Anatomia.ASuperior(p, Anatomia.Mordida);
+            return Mathf.Min(Anatomia.Encia(Anatomia.Superior, Anatomia.Arriba, null, 0, q, 0), Anatomia.Proximo(Anatomia.Arriba, q));
+        };
+        float Piso(float s, float u)
+        {
+            var p = Anatomia.Inferior.Punto(s, u, 14);
+            while (p.y > 2 && abajo(p) > 0.1f) p.y -= 0.1f;
+            return p.y;
+        }
+        float Techo(float s, float u, float y)
+        {
+            var p = Anatomia.Inferior.Punto(s, u, y + 0.8f);
+            while (p.y < y + Grosor && arriba(p) > 0.15f) p.y += 0.1f;
+            return p.y - y;
+        }
+        var viejos = m.vertices; var centro = Anatomia.Inferior.Punto(S0, U0, 8);
+        var suelta = new Vector3[viejos.Length]; var mordida = new Vector3[viejos.Length];
+        Parallel.For(0, viejos.Length, i =>
+        {
+            var v = viejos[i] / Escala;
+            float s = S0 + v.z, u = U0 + v.x, k = Mathf.Clamp01(v.y / (2 * Medio) + 0.5f), y = 0, alto = 0;
+            // la tela no copia cada surco: promedia lo que tiene cerca
+            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) y += Piso(s + a * 1.3f, u + b * 1.1f) / 9;
+            for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) alto += Techo(s + a * 0.7f, u + b * 0.7f, y) / 9;
+            suelta[i] = (Anatomia.Inferior.Punto(s, u, y + k * Grosor) - centro) * Escala;
+            float apriete = 1 - alto / Grosor;
+            mordida[i] = (Anatomia.Inferior.Punto(s, U0 + v.x * (1 + 0.16f * apriete), y + k * Mathf.Max(alto, 0.9f)) - centro) * Escala;
+        });
+        // malla simple: las formas que se mezclan necesitan normales sin comprimir
+        var g = new Mesh { name = "Gasa mordida", vertices = suelta, triangles = m.triangles, colors32 = m.colors32 };
+        var mm = new List<Vector4>(); m.GetUVs(0, mm); g.SetUVs(0, mm);
+        g.vertices = mordida; g.RecalculateNormals(); var nm = g.normals;
+        g.vertices = suelta; g.RecalculateNormals(); var ns = g.normals;
+        for (int i = 0; i < suelta.Length; i++) { mordida[i] -= suelta[i]; nm[i] -= ns[i]; }
+        g.AddBlendShapeFrame("Mordida", 100, mordida, nm, null);
+        g.RecalculateBounds();
+        Object.DestroyImmediate(m);
+        var o = Grupo("Gasa colocada", raiz);
+        o.position = centro * Escala;
+        var r = o.gameObject.AddComponent<SkinnedMeshRenderer>();
+        r.sharedMesh = Guardar(g);
+        r.localBounds = g.bounds;
+        return o;
     }
 
     static GameObject Encia(string nombre, Transform padre, string malla, Func<Vector3, float> f, Func<Vector3, float> entera, Anatomia.Diente tercero, Material m)
     {
         const float c = CeldaEncia;
         return Objeto(nombre, padre, Guardar(Malla(malla, f, new Vector3(-c, -26, 48 * c), new Vector3(43 * c * 2, 24, 95), c,
-            (p, n) => ColorEncia(p, -entera(p), p.y - 8 * Anatomia.Paso(66, 92, Anatomia.Inferior.SU(p).x)),
-            p => Mathf.Min(f(p), Anatomia.Proximo(Anatomia.Abajo, p)))), m);
+            (p, n) => ColorEnciaInferior(p, -entera(p), p.y - Anatomia.Rama * Anatomia.Paso(66, 92, Anatomia.Inferior.SU(p).x)),
+            p => Mathf.Min(f(p), Mathf.Min(Anatomia.MucosaVisible(p), Anatomia.Proximo(Anatomia.Abajo, p))), luz: p => f(p) - Anatomia.Hundido(p))), m);
     }
 
     /// <summary>parte: 0 entera, 1 mitad distal, -1 mitad mesial.</summary>
@@ -407,9 +764,30 @@ public static class ConstructorTercerosMolares
                 var p = v.origen + new Vector3(x, y, z) * celda;
                 var q = t.ALocal(p);
                 // hueso que tapa la corona por arriba, por detrás y por la mejilla
-                bool tapa = q.y > -0.6f && t.Forma(q) < 2.6f && Anatomia.ZonaColgajo(p) < -0.4f && vecina.Dist(p) > 1.3f;
-                bool encima = p.y > t.pos.y - 1.5f;
-                if (tapa && encima) v.objetivo[i] = 1;
+                bool tapa = q.y > -0.6f && t.Forma(q) < 3.2f && Anatomia.ZonaColgajo(p) < -0.4f && vecina.Dist(p) > 1.1f;
+                bool encima = p.y > t.pos.y - 2.2f;
+                if (!tapa || !encima || Anatomia.Inferior.SU(p).y > 5.8f) continue;
+                // solo se pide desgastar lo que la fresa alcanza: nada escondido debajo de una corona
+                var haciaCamara = (new Vector3(15, 90, 14) - p).normalized;
+                bool alcanza = true;
+                for (float l = 0.6f; l < 13 && alcanza; l += 0.4f) { var w = p + haciaCamara * l; alcanza = vecina.Dist(w) > 0.5f && t.Dist(w) > 0; }
+                if (alcanza) v.objetivo[i] = 1;
+            }
+        });
+        // tampoco lo que queda detrás de hueso que no se desgasta
+        var marcadas = (byte[])v.objetivo.Clone();
+        Parallel.For(0, marcadas.Length, i =>
+        {
+            if (marcadas[i] == 0) return;
+            var p = v.origen + new Vector3(i % v.nx, i / v.nx % v.ny, i / (v.nx * v.ny)) * celda;
+            var haciaCamara = (new Vector3(15, 90, 14) - p).normalized;
+            for (float l = 1.4f; l < 16; l += 0.3f)
+            {
+                var g = (p + haciaCamara * l - v.origen) / celda;
+                int x = Mathf.RoundToInt(g.x), y = Mathf.RoundToInt(g.y), z = Mathf.RoundToInt(g.z);
+                if (x < 0 || y < 0 || z < 0 || x >= v.nx || y >= v.ny || z >= v.nz) break;
+                int k = x + v.nx * (y + v.ny * z);
+                if (v.valores[k] < 0 && marcadas[k] == 0) { v.objetivo[i] = 0; break; }
             }
         });
         Debug.Log("Hueso objetivo: " + v.objetivo.Count(b => b == 1) + " celdas de " + v.valores.Count(d => d < 0));
@@ -435,7 +813,7 @@ public static class ConstructorTercerosMolares
         return p * Escala;
     }
 
-    static Vector3[] Anestesia(Func<Vector3, float> f) => new[] { DesdeArriba(f, 77, -4.2f), SobreEncia(f, 56, 0, -4) };
+    static Vector3[] Anestesia(Func<Vector3, float> f) => new[] { DesdeArriba(f, 77, -4.2f), SobreEncia(f, 56, 0, -4), DesdeArriba(f, 70.5f, -0.5f) };
 
     // ---------- Radiografía ----------
     static Texture2D Radiografia(string nombre, Anatomia.Diente tercero, Func<float, float> nervio)
@@ -446,57 +824,104 @@ public static class ConstructorTercerosMolares
             var lista = AssetDatabase.LoadAssetAtPath<Texture2D>(Generado + nombre + ".png");
             if (lista != null) return lista;
         }
-        const float s0 = 29, mm = 0.066f, y0 = -30;
+        // recorte de una panorámica: lado izquierdo, de los premolares a la rama de la mandíbula
+        const float s0 = 27, mm = 0.0745f, y0 = -34.5f;
         var dientes = Anatomia.Abajo.Where(d => d.s > 18).Append(tercero).ToArray();
-        var luz = new float[W * H];
+        var arriba = Anatomia.Arriba.Where(d => d.s > 18).ToArray();
+        var luz = new float[W * H]; var hueso = new float[W * H]; var raices = new bool[W * H];
+        // tabiques finos del hueso esponjoso
+        float Red(Vector3 p) => Mathf.Pow(1 - Mathf.Abs(Anatomia.Ruido(p)), 5);
         Parallel.For(0, H, j =>
         {
             for (int i = 0; i < W; i++)
             {
-                float s = s0 + i * mm, y = y0 + j * mm, suma = 0;
-                float can = nervio(s);
+                float s = s0 + i * mm, y = y0 + j * mm, suma = 0, sumaHueso = 0;
+                float can = nervio(s) + 0.003f * Mathf.Pow(Mathf.Max(0, 58 - s), 2) + 0.35f * Mathf.Sin(s * 0.33f);
+                float borde = -30.5f - 1.3f * Anatomia.Paso(50, 78, s) + 7 * Anatomia.Paso(80, 100, s) + 0.12f * Mathf.Sin(s * 0.23f);
+                float cresta = -1.9f + 17 * Anatomia.Paso(64, 90, s) + 0.7f * Anatomia.Ruido(new Vector3(s * 0.30f, 4, 2));
+                float trama = 0.55f * Red(new Vector3(s * 0.55f + y * 0.15f, y * 0.95f, 1)) + 0.45f * Red(new Vector3(s * 1.25f, y * 0.8f - s * 0.3f, 7)) + 0.3f * Red(new Vector3(s * 1.9f, y * 2.1f, 11));
+                float nube = Anatomia.Fbm(new Vector3(s * 0.16f, y * 0.22f, 21));
+                float cortical = 0.55f + 0.45f * Anatomia.Ruido(new Vector3(s * 0.22f, y > can ? 3 : 9, 5));
                 float salto = Mathf.Repeat(i * 0.754877f + j * 0.569840f, 1) * 0.5f;
                 for (float u = -13 + salto; u <= 13; u += 0.5f)
                 {
                     var p = Anatomia.Inferior.Punto(s, u, y);
                     float dens = -1;
                     foreach (var d in dientes) if ((d.pos - p).sqrMagnitude < 420) dens = Mathf.Max(dens, d.Densidad(p));
-                    float rn = new Vector2(u, (y - can) * 0.95f).magnitude;
-                    if (dens > 0) { suma += rn < 3.2f ? dens * 0.45f : dens; continue; }
-                    float cresta = -1.6f + 17 * Anatomia.Paso(64, 90, s) + 0.5f * Anatomia.Ruido(new Vector3(s * 0.35f, u * 0.3f, 2));
+                    float rn = new Vector2(u, y - can).magnitude;
+                    // el conducto cruza la raíz: la oscurece y pierde su línea blanca
+                    if (dens > 0) { suma += rn < 3.2f ? dens * 0.45f : dens; if (y < 2) raices[i + W * j] = true; continue; }
+                    if (y > 6)
+                    {
+                        var q = Anatomia.Superior.Punto(s + 2.5f, u, 17.6f - y);
+                        foreach (var d in arriba) if ((d.pos - q).sqrMagnitude < 420) dens = Mathf.Max(dens, d.Densidad(q));
+                        if (dens > 0) { suma += dens; continue; }
+                    }
                     float medio = 6 + 0.12f * Mathf.Max(0, -y);
-                    float e = Anatomia.Max(Mathf.Abs(u) - medio, y - cresta, 5);
+                    float e = Anatomia.Max(Anatomia.Max(Mathf.Abs(u) - medio, y - cresta, 5), borde - y, 3);
                     if (e > 1.6f) continue;
                     if (e > 0) { suma += 0.10f; continue; }
-                    float ligamento = 9;
-                    foreach (var d in dientes) if ((d.pos - p).sqrMagnitude < 420) ligamento = Mathf.Min(ligamento, d.Dist(p));
-                    if (ligamento < 0.35f) { suma += 0.05f; continue; }
-                    if (rn < 1.7f) continue;
-                    float hueso = e > -1.1f ? 0.85f : 0.34f + 0.24f * Anatomia.Fbm(new Vector3(s * 0.8f + y * 0.35f + u * 0.3f, y * 0.8f - s * 0.4f + u * 0.45f, u * 0.6f + s * 0.2f - y * 0.3f));
-                    if (rn < 2.2f) hueso = 1.5f;
-                    if (ligamento < 0.8f) hueso = 1.0f;
-                    suma += hueso;
+                    float k = e > -1.1f ? 0.80f : y - borde < 2.6f ? 0.42f + 0.25f * Anatomia.Paso(2.6f, 0.8f, y - borde) : 0.27f + 0.20f * trama + 0.10f * nube;
+                    sumaHueso += k;
                 }
-                luz[i + W * j] = 1 - Mathf.Exp(-suma * 0.5f * 0.115f);
+                // conducto del nervio: banda oscura con un borde blanco arriba y otro abajo
+                float dc = Mathf.Abs(y - can);
+                sumaHueso *= 1 - 0.40f * Anatomia.Paso(1.75f, 1.15f, dc);
+                if (sumaHueso > 0.5f && !raices[i + W * j]) sumaHueso += 5f * cortical * Mathf.Exp(-Mathf.Pow((dc - 1.75f) / 0.24f, 2));
+                // tejidos blandos: casi nada entre los dientes, más hacia la mejilla y la garganta
+                suma += 0.8f + 2.6f * Anatomia.Paso(66, 92, s) * Anatomia.Paso(cresta - 2, cresta + 2, y) + 1.2f * Anatomia.Paso(3.5f, -1, y);
+                // línea oblicua: refuerzo que baja desde la rama por fuera de las muelas
+                float obl = y - (cresta - 3.5f - 0.10f * Mathf.Max(0, 78 - s));
+                sumaHueso += 2.2f * Mathf.Exp(-obl * obl / 0.7f) * Anatomia.Paso(58, 72, s);
+                luz[i + W * j] = suma; hueso[i + W * j] = sumaHueso;
+            }
+        });
+        // alrededor de cada raíz: ligamento oscuro y lámina dura blanca
+        const int Radio = 9;
+        var placa = new float[W * H];
+        Parallel.For(0, H, j =>
+        {
+            for (int i = 0; i < W; i++)
+            {
+                float h = hueso[i + W * j];
+                if (!raices[i + W * j] && h > 0.5f)
+                {
+                    int cerca = 999;
+                    for (int b = -Radio; b <= Radio; b++) for (int a = -Radio; a <= Radio; a++)
+                    {
+                        int x = i + a, y = j + b;
+                        if (x >= 0 && y >= 0 && x < W && y < H && raices[x + W * y]) cerca = Mathf.Min(cerca, a * a + b * b);
+                    }
+                    float d = Mathf.Sqrt(cerca) * mm;
+                    h *= 1 - 0.28f * Anatomia.Paso(0.42f, 0.18f, d);
+                    h += 1.7f * Mathf.Exp(-Mathf.Pow((d - 0.50f) / 0.15f, 2));
+                }
+                placa[i + W * j] = 1 - Mathf.Exp(-(luz[i + W * j] + h) * 0.5f * 0.125f);
             }
         });
         var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
         var px = new Color[W * H];
         var azar = new System.Random(5);
+        var grano = new float[W * H];
+        for (int i = 0; i < grano.Length; i++) grano[i] = (float)(azar.NextDouble() + azar.NextDouble() - 1);
         for (int j = 0; j < H; j++)
         for (int i = 0; i < W; i++)
         {
-            float v = 0, n = 0;
+            float v = 0, g = 0;
+            for (int b = -2; b <= 2; b++) for (int a = -2; a <= 2; a++) v += placa[Mathf.Clamp(i + a, 0, W - 1) + W * Mathf.Clamp(j + b, 0, H - 1)] / 25;
             for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++)
             {
                 int x = Mathf.Clamp(i + a, 0, W - 1), y = Mathf.Clamp(j + b, 0, H - 1);
-                v += luz[x + W * y]; n++;
+                g += grano[x + W * y] / 9;
             }
-            v = v / n;
-            v = Mathf.Pow(Mathf.Clamp01((v - 0.02f) * 1.12f), 1.15f) + ((float)azar.NextDouble() - 0.5f) * 0.035f;
+            v = Mathf.Pow(Mathf.Clamp01((v - 0.04f) * 1.16f), 1.25f);
+            v += (g * 0.16f + grano[i + W * j] * 0.018f) * (0.35f + 0.65f * Mathf.Sqrt(Mathf.Clamp01(v)));
             float dx = (i - W / 2f) / W, dy = (j - H / 2f) / H;
-            v *= 1 - 0.7f * (dx * dx + dy * dy);
-            px[i + W * j] = new Color(v * 0.94f, v * 0.98f, v);
+            v *= 1 - 0.45f * (dx * dx + dy * dy);
+            // marca del lado izquierdo, como en las placas reales
+            int lx = i - (W - 58), ly = j - 34;
+            if (lx >= 0 && lx < 24 && ly >= 0 && ly < 36 && (lx < 6 || ly < 6)) v = 0.95f;
+            px[i + W * j] = new Color(v * 0.97f, v * 0.99f, v);
         }
         tex.SetPixels(px);
         return GuardarImagen(tex, nombre);
@@ -608,8 +1033,7 @@ public static class ConstructorTercerosMolares
             + 0.35f * Mathf.Abs(Mathf.Sin(p.y * 1.9f + 0.6f * Anatomia.Ruido(p * 0.4f))) + 0.12f * Anatomia.Ruido(p * 1.4f);
         var mallaGasa = Guardar(Malla("Gasa", fg, new Vector3(-7, -5, -10), new Vector3(7, 5, 10), 0.35f, (p, n) => Color.white * (0.90f + 0.06f * Anatomia.Ruido(p))));
         Objeto("Gasa doblada", ga, mallaGasa, tela).transform.localRotation = Quaternion.Euler(20, 0, 60);
-        juego.gasaColocada.GetComponent<MeshFilter>().sharedMesh = mallaGasa;
-        juego.gasaColocada.GetComponent<MeshRenderer>().sharedMaterial = tela;
+        juego.gasaColocada.GetComponent<SkinnedMeshRenderer>().sharedMaterial = tela;
         juego.gasaColocada.gameObject.SetActive(false);
 
         // Esponja de gelatina o colágeno: porosa, se deja dentro del alvéolo y se reabsorbe
@@ -631,6 +1055,26 @@ public static class ConstructorTercerosMolares
         puesta.transform.rotation = Quaternion.Euler(8, 25, -6);
         puesta.SetActive(false);
         juego.esponjaColocada = puesta.transform;
+
+        // Algodón con anestésico en gel
+        var algodon = Tejido("Algodon", 0.25f, 1.1f, 3f, new Color(1f, 0.92f, 0.85f), 0.5f);
+        var hi = Nueva("Hisopo", normal);
+        Objeto("Algodón", hi, Guardar(Malla("Algodon", p => Anatomia.Elipsoide(p - Vector3.up * 5, new Vector3(2.5f, 5.2f, 2.5f)) + 0.25f * Anatomia.Ruido(p * 1.3f), new Vector3(-3.4f, -1.4f, -3.4f), new Vector3(3.4f, 11, 3.4f), 0.3f,
+            (p, n) => Mezcla(new Color(0.98f, 0.70f, 0.74f), new Color(0.95f, 0.94f, 0.91f), Anatomia.Paso(3.5f, 7, p.y)))), algodon);
+        Parte(hi, "Varilla", plastico, new Pieza().Unir(16, true, S(8, 1.1f), S(130, 1.1f)));
+
+        // Cureta: una cucharita en cada punta
+        var cu = Nueva("Cureta", normal);
+        Parte(cu, "Cucharas y cuello", metal, new Pieza().Unir(22, false, Suave(5, S(-1.2f, 0, 0, 0.5f, 0.3f), S(-1.3f, 0.8f, 0, 1.5f, 0.55f), S(-1.2f, 2.6f, 0, 1.9f, 0.7f), S(-0.8f, 4.6f, 0, 1.2f, 0.7f), S(0.4f, 8, 0, 0.75f, 0.75f), S(1.6f, 14, 0, 0.9f, 0.9f), S(0.6f, 24, 0, 1.2f, 1.2f), S(0, 34, 0, 2.2f, 2.2f), S(0, 38, 0, 3, 3)))
+            .Unir(22, false, Suave(5, S(0, 100, 0, 3, 3), S(0, 104, 0, 2.2f, 2.2f), S(-0.6f, 114, 0, 1.2f, 1.2f), S(-1.6f, 124, 0, 0.9f, 0.9f), S(-0.4f, 130, 0, 0.75f, 0.75f), S(0.8f, 133.6f, 0, 1.3f, 0.7f), S(1.2f, 135.6f, 0, 1.9f, 0.7f), S(1.3f, 137.6f, 0, 0.5f, 0.3f))));
+        Parte(cu, "Mango de la cureta", mate, new Pieza().Unir(8, true, S(37, 3.2f), S(39, 3.7f), S(99, 3.7f), S(101, 3.2f)));
+
+        // Lima de hueso: hoja plana con dientes cruzados
+        var li = Nueva("Lima de hueso", new Vector3(0.30f, -0.62f, 0.80f));
+        Parte(li, "Hoja de la lima", metal, new Pieza().Unir(26, false, Suave(5, S(0, 0, 0, 1.2f, 0.4f), S(0, 1, 0, 2.6f, 0.7f), S(0, 5, 0, 3.1f, 0.8f), S(0, 14, 0, 2.9f, 0.8f), S(0, 18, 0, 1.5f, 1.1f), S(0, 30, 0, 1.4f, 1.4f), S(0, 40, 0, 3.0f, 2.6f), S(0, 98, 0, 3.6f, 2.9f), S(0, 108, 0, 1.6f, 1.6f), S(0, 124, 0, 1.4f, 1.2f), S(0, 128, 0, 2.6f, 0.8f), S(0, 140, 0, 2.6f, 0.8f), S(0, 143, 0, 1.0f, 0.4f))));
+        var dientes = new Pieza();
+        for (int i = 0; i < 13; i++) dientes.Unir(6, false, S(-2.6f, 1.6f + i, 0.75f, 0.16f, 0.22f), S(2.6f, 2.0f + i, 0.75f, 0.16f, 0.22f)).Unir(6, false, S(-2.6f, 1.6f + i, -0.75f, 0.16f, 0.22f), S(2.6f, 2.0f + i, -0.75f, 0.16f, 0.22f));
+        Parte(li, "Dientes de la lima", mate, dientes);
 
         juego.herramientas = lista.ToArray();
         Iconos(lista, juego);
@@ -790,6 +1234,9 @@ public static class ConstructorTercerosMolares
         juego.vistaMenu = Vista("Vista general", vistas, new Vector3(4, 58, -212), new Vector3(-17, 3, 10), 31);
         juego.vistaAnestesia = Vista("Vista anestesia", vistas, new Vector3(4, 80, 8), new Vector3(25, 1, 60), 32);
         juego.vistaCirugia = Vista("Vista cirugía", vistas, new Vector3(15, 90, 14), new Vector3(27, -1, 54), 26);
+        juego.vistaMordida = Vista("Vista mordida", vistas, new Vector3(150, 24, -32), new Vector3(28, 13, 40), 25.5f);
+        juego.vistaPaciente = Vista("Vista paciente", vistas, new Vector3(0, 22, -300), new Vector3(0, 22, 0), 28);
+        juego.vistaMesa = Vista("Vista mesa", vistas, new Vector3(0, -600 + 330, -190), new Vector3(0, -600, 4), 34);
 
         var cam = escena.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<Camera>()).First();
         juego.camara = cam;
@@ -810,6 +1257,10 @@ public static class ConstructorTercerosMolares
         Foco("Lámpara quirúrgica", luces, new Vector3(-6, 170, -90), new Vector3(14, 0, 48), 50, 520, new Color(1f, 0.965f, 0.90f), true);
         Foco("Relleno", luces, new Vector3(-110, 90, -120), new Vector3(0, 10, 20), 55, 170, new Color(0.80f, 0.92f, 1f), false);
         Foco("Contraluz", luces, new Vector3(110, 110, 120), new Vector3(20, 0, 40), 60, 150, new Color(1f, 0.90f, 0.82f), false);
+        var box = Grupo("Luz del box", luces);
+        Foco("Luz de frente", box, new Vector3(-40, 90, -220), new Vector3(20, 0, 0), 60, 420, new Color(1f, 0.98f, 0.95f), false);
+        juego.luzBox = box.gameObject; box.gameObject.SetActive(false);
+        Foco("Luz de la mordida", juego.escenaMordida.transform, new Vector3(150, 60, -60), new Vector3(27, 10, 44), 45, 190, new Color(1f, 0.97f, 0.92f), false);
 
         var perfil = ScriptableObject.CreateInstance<VolumeProfile>();
         string ruta = Generado + "Efectos.asset";
@@ -840,7 +1291,7 @@ public static class ConstructorTercerosMolares
         l.transform.rotation = Quaternion.LookRotation(hacia - desde);
         l.spotAngle = angulo; l.innerSpotAngle = angulo * 0.6f; l.range = 60; l.intensity = fuerza; l.color = color;
         l.shadows = sombra ? LightShadows.Soft : LightShadows.None;
-        l.shadowStrength = 0.85f; l.shadowNearPlane = 2;
+        l.shadowStrength = 0.6f; l.shadowNearPlane = 2;
         if (sombra) l.gameObject.AddComponent<UniversalAdditionalLightData>().softShadowQuality = SoftShadowQuality.High;
     }
 
@@ -858,6 +1309,8 @@ public static class ConstructorTercerosMolares
         doc.panelSettings = panel;
         doc.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(Base + "Interfaz/Cirugia.uxml");
         juego.interfaz = g.AddComponent<InterfazCirugia>();
+        // cada prenda del ingreso es una imagen aparte
+        juego.interfaz.figuras = Directory.GetFiles(Base + "Personas/Ingreso", "*.png").OrderBy(r => r, StringComparer.Ordinal).Select(r => Figura(r.Replace('\\', '/'))).ToArray();
         var eventos = Grupo("EventSystem", raiz).gameObject;
         eventos.AddComponent<EventSystem>();
         eventos.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();

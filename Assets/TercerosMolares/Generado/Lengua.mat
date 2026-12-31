@@ -25,11 +25,11 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Escala: 1.8
+    - _Escala: 3.4
     - _Mancha: 0
     - _RecibeSangre: 1
-    - _Relieve: 0.9
-    - _Suavidad: 0.62
+    - _Relieve: 0.55
+    - _Suavidad: 0.48
     - _Translucidez: 0.7
     - _Venas: 0
     m_Colors:

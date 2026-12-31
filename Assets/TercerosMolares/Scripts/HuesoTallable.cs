@@ -99,6 +99,25 @@ public class HuesoTallable : MonoBehaviour
         return cerca;
     }
 
+    /// <summary>Hueso por retirar que queda bajo el cursor aunque algo lo tape. Radio en mm.</summary>
+    public bool ObjetivoBajo(Ray rayo, float radio, out Vector3 punto)
+    {
+        var o = AVoxel(rayo.origin);
+        var dir = (AVoxel(rayo.origin + rayo.direction) - o).normalized;
+        float mejor = radio / datos.celda;
+        mejor *= mejor;
+        int cual = -1;
+        for (int i = 0; i < vol.Length; i++)
+        {
+            if (datos.objetivo[i] == 0 || vol[i] >= 0) continue;
+            var g = new Vector3(i % datos.nx, i / datos.nx % datos.ny, i / (datos.nx * datos.ny)) - o;
+            float d = (g - dir * Vector3.Dot(g, dir)).sqrMagnitude;
+            if (d < mejor) { mejor = d; cual = i; }
+        }
+        punto = cual < 0 ? default : transform.TransformPoint((new Vector3(cual % datos.nx, cual / datos.nx % datos.ny, cual / (datos.nx * datos.ny)) * datos.celda + datos.origen) * Mm);
+        return cual >= 0;
+    }
+
     /// <summary>Desgasta una esfera. Solo retira hueso de la zona marcada y su borde inmediato.</summary>
     public void Tallar(Vector3 mundo, float radio)
     {
@@ -111,6 +130,22 @@ public class HuesoTallable : MonoBehaviour
         });
         sucio = true;
     }
+
+    /// <summary>Redondea los bordes, como una lima. Radio en mm.</summary>
+    public void Alisar(Vector3 mundo, float radio)
+    {
+        int nx = datos.nx, c = nx * datos.ny;
+        cambios.Clear();
+        Recorrer(mundo, radio, (i, d) =>
+        {
+            if (i < c || i >= vol.Length - c || Mathf.Abs(vol[i]) > 1.5f) return;
+            float medio = (vol[i - 1] + vol[i + 1] + vol[i - nx] + vol[i + nx] + vol[i - c] + vol[i + c]) / 6;
+            cambios.Add((i, Mathf.Lerp(vol[i], medio, 0.6f * (1 - d / radio)) + 0.004f));
+        });
+        foreach (var (i, v) in cambios) vol[i] = v;
+        sucio = true;
+    }
+    readonly List<(int, float)> cambios = new List<(int, float)>();
 
     /// <summary>Limpia las astillas que queden al terminar.</summary>
     public void Terminar()

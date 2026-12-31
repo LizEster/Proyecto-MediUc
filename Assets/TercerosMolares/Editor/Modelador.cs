@@ -48,7 +48,7 @@ public static class Modelador
     }
 
     public static Mesh Malla(string nombre, Func<Vector3, float> f, Vector3 min, Vector3 max, float celda,
-        Func<Vector3, Vector3, Color> color, Func<Vector3, float> oclusion = null, Vector3 pivote = default, float ao = 1, Func<Vector3, float> pulido = null)
+        Func<Vector3, Vector3, Color> color, Func<Vector3, float> oclusion = null, Vector3 pivote = default, float ao = 1, Func<Vector3, float> pulido = null, Func<Vector3, float> luz = null)
     {
         celda *= Tosco;
         var vol = Volumen(f, min, max, celda, out int nx, out int ny, out int nz, out var o);
@@ -57,6 +57,7 @@ public static class Modelador
         int n = verts.Count;
         var p = verts.ToArray(); var nor = new Vector3[n]; var col = new Color32[n]; var mm = new Vector4[n];
         oclusion = oclusion ?? f;
+        luz = luz ?? f; // forma que decide hacia dónde mira la superficie
         Parallel.For(0, n, i =>
         {
             var q = p[i];
@@ -66,7 +67,7 @@ public static class Modelador
                 float paso = Mathf.Clamp(f(q) / Mathf.Max(g.sqrMagnitude, 0.2f), -celda * 0.35f, celda * 0.35f);
                 q -= g * paso;
             }
-            var nn = Gradiente(f, q, celda * 0.5f).normalized;
+            var nn = Gradiente(luz, q, luz == f ? celda * 0.5f : 0.3f).normalized;
             float oc = 0, peso = 1;
             for (int k = 1; k <= 5; k++)
             {

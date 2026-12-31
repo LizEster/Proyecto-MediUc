@@ -47,7 +47,7 @@ public class Puntero
     Vector2 dedoAntes, centroAntes;
     float separacionAntes, ultimoToque = -10;
     int dedosAntes;
-    bool gestoDeDos;
+    bool gestoDeDos, izquierdoAntes;
 
     static float Escala => Mathf.Max(1, Screen.height) / 1080f;
 
@@ -83,10 +83,13 @@ public class Puntero
         if (activos.Count == 0)
         {
             bool toque = Time.unscaledTime - ultimoToque < 0.4f;
-            if (toque && antes && !gestoDeDos) Suelta = true;
+            // se levantó recién, aunque el cuadro anterior haya tardado mucho
+            bool recien = dedosAntes > 0;
+            if (recien) ultimoToque = Time.unscaledTime;
+            if ((toque || recien) && antes && !gestoDeDos) Suelta = true;
             gestoDeDos = false;
             dedosAntes = 0;
-            return toque; // algunos teléfonos repiten el toque como si fuera un mouse
+            return toque || recien; // algunos teléfonos repiten el toque como si fuera un mouse
         }
 
         Tactil = Ocupado = true;
@@ -153,12 +156,15 @@ public class Puntero
         var delta = m.delta.ReadValue();
         bool izquierdo = m.leftButton.isPressed, otro = m.rightButton.isPressed || m.middleButton.isPressed;
         if (delta != Vector2.zero || izquierdo || otro) Tactil = false;
+        bool izquierdoPrevio = izquierdoAntes;
+        izquierdoAntes = izquierdo;
         if (Tactil) return;
         Posicion = m.position.ReadValue();
         Movimiento = delta / Escala;
         Ocupado = izquierdo || otro;
 
-        if (m.leftButton.wasPressedThisFrame)
+        // se compara con el cuadro anterior para no perder un clic si el juego se pega un momento
+        if (izquierdo && !izquierdoPrevio)
             papelMouse = SobreBoton(Posicion) ? Papel.Boton : ZonaLibre(Posicion) ? Papel.Camara : Papel.Uso;
         Presiona = izquierdo && papelMouse == Papel.Uso;
         Clic = Presiona && !antes;

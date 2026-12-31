@@ -25,16 +25,16 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Escala: 0.8
+    - _Escala: 1.5
     - _Mancha: 0
     - _RecibeSangre: 1
-    - _Relieve: 0.25
-    - _Suavidad: 0.78
+    - _Relieve: 0.24
+    - _Suavidad: 0.66
     - _Translucidez: 0.8
-    - _Venas: 0.7
+    - _Venas: 0.18
     m_Colors:
     - _Brillo: {r: 0, g: 0, b: 0, a: 0}
-    - _Interior: {r: 1, g: 0.22, b: 0.16, a: 1}
+    - _Interior: {r: 1, g: 0.34, b: 0.28, a: 1}
     - _Tinte: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
